@@ -40,6 +40,22 @@ public class JpaUserCredentialRepositoryAdapter implements UserCredentialReposit
         repository.save(toEntity(userAccount));
     }
 
+    @Override
+    public boolean existsByUsernameAndEmail(String username, String email) {
+        return repository.findByUsername(username)
+                .filter(u -> !u.isDeleted())
+                .filter(u -> email != null && email.equalsIgnoreCase(u.getEmail()))
+                .isPresent();
+    }
+
+    @Override
+    public void updatePassword(String username, String newPasswordHash) {
+        UserAccountEntity user = repository.findByUsername(username)
+                .orElseThrow(() -> new IllegalArgumentException("User not found: " + username));
+        user.setPasswordHash(newPasswordHash);
+        repository.save(user);
+    }
+
     private UserAccount toDomain(UserAccountEntity entity) {
         return new UserAccount(
                 entity.getUsername(),

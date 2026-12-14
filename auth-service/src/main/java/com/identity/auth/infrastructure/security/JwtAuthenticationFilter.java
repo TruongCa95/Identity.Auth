@@ -2,6 +2,8 @@ package com.identity.auth.infrastructure.security;
 
 import com.identity.auth.infrastructure.security.jwt.RsaKeyProvider;
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.ExpiredJwtException;
+import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -17,6 +19,9 @@ import java.util.List;
 
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
+
+    /** Request attribute set when the bearer token was valid but expired. */
+    public static final String EXPIRED_ATTRIBUTE = "jwt.expired";
 
     private final RsaKeyProvider rsaKeyProvider;
 
@@ -39,21 +44,38 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                         .getPayload();
 
                 String username = claims.getSubject();
-                String role = claims.get("role", String.class);
+                Object roleObj = claims.get("role");
+                java.util.List<String> rolesList = new java.util.ArrayList<>();
+                if (roleObj instanceof java.util.List<?>) {
+                    for (Object r : (java.util.List<?>) roleObj) {
+                        if (r != null) rolesList.add("ROLE_" + r.toString());
+                    }
+                } else if (roleObj != null) {
+                    rolesList.add("ROLE_" + roleObj.toString());
+                }
 
                 CustomUserDetails userDetails = new CustomUserDetails(
                         username,
                         "",
                         true,
-                        role != null ? List.of("ROLE_" + role) : List.of()
+                        rolesList
                 );
 
                 UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
                         userDetails, null, userDetails.getAuthorities()
                 );
                 SecurityContextHolder.getContext().setAuthentication(authentication);
+            } catch (ExpiredJwtException e) {
+                // Expected once the short-lived access token runs out: the client must call /refresh.
+                // Leave the request unauthenticated (public endpoints such as /refresh still work) and let
+                // the entry point answer 401 on protected ones. No stack trace: this is not a server error.
+                request.setAttribute(EXPIRED_ATTRIBUTE, Boolean.TRUE);
+                logger.debug("JWT expired: " + e.getMessage());
+            } catch (JwtException | IllegalArgumentException e) {
+                // Malformed, wrongly signed or empty token: the caller is simply unauthenticated.
+                logger.warn("JWT rejected: " + e.getMessage());
             } catch (Exception e) {
-                // Ignore token exceptions
+                logger.error("JWT authentication failed: " + e.getMessage(), e);
             }
         }
         filterChain.doFilter(request, response);

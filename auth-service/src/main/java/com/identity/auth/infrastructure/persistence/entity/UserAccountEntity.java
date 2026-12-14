@@ -9,6 +9,8 @@ import jakarta.persistence.JoinTable;
 import jakarta.persistence.ManyToMany;
 import jakarta.persistence.Table;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+
 import java.util.HashSet;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -30,8 +32,21 @@ public class UserAccountEntity {
     @Column(name = "Email", nullable = false, length = 255)
     private String email;
 
+    @JsonIgnore
     @Column(name = "PasswordHash", nullable = false, length = 512)
     private String passwordHash;
+
+    @Column(name = "FirstName", length = 100)
+    private String firstName;
+
+    @Column(name = "LastName", length = 100)
+    private String lastName;
+
+    @Column(name = "PhoneNumber", length = 50)
+    private String phoneNumber;
+
+    @Column(name = "Address", length = 255)
+    private String address;
 
     @Column(name = "IsEnabled", nullable = false)
     private boolean isEnabled = true;
@@ -102,6 +117,38 @@ public class UserAccountEntity {
 
     public void setPasswordHash(String passwordHash) {
         this.passwordHash = passwordHash;
+    }
+
+    public String getFirstName() {
+        return firstName;
+    }
+
+    public void setFirstName(String firstName) {
+        this.firstName = firstName;
+    }
+
+    public String getLastName() {
+        return lastName;
+    }
+
+    public void setLastName(String lastName) {
+        this.lastName = lastName;
+    }
+
+    public String getPhoneNumber() {
+        return phoneNumber;
+    }
+
+    public void setPhoneNumber(String phoneNumber) {
+        this.phoneNumber = phoneNumber;
+    }
+
+    public String getAddress() {
+        return address;
+    }
+
+    public void setAddress(String address) {
+        this.address = address;
     }
 
     public boolean isEnabled() {

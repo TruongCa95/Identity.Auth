@@ -2,54 +2,58 @@ package com.identity.auth.interfaces.rest;
 
 import com.identity.auth.application.dto.ApiResponse;
 import com.identity.auth.application.dto.AuthenticationResult;
+import com.identity.auth.application.dto.ConfirmResetPasswordRequest;
 import com.identity.auth.application.dto.LoginRequest;
 import com.identity.auth.application.dto.LoginResponse;
+import com.identity.auth.application.dto.ResetPasswordRequest;
+import com.identity.auth.application.usecase.ChangePasswordUseCase;
+import com.identity.auth.application.usecase.ConfirmPasswordResetUseCase;
 import com.identity.auth.application.usecase.LoginUseCase;
 import com.identity.auth.application.usecase.LogoutUseCase;
 import com.identity.auth.application.usecase.RefreshTokenUseCase;
+import com.identity.auth.application.usecase.RequestPasswordResetUseCase;
 import com.identity.auth.infrastructure.security.CookieUtils;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.identity.auth.infrastructure.persistence.entity.UserAccountEntity;
-import com.identity.auth.infrastructure.persistence.repository.SpringDataUserCredentialRepository;
-import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.security.core.context.SecurityContextHolder;
 import java.util.Map;
-import java.util.NoSuchElementException;
 
 @RestController
 @RequestMapping("/api/auth")
-@Tag(name = "Authentication", description = "Login, Refresh Token Rotation, and Logout APIs")
+@Tag(name = "Authentication", description = "Login, Refresh Token Rotation, Logout, and Password Management APIs")
 public class AuthController {
 
     private final LoginUseCase loginUseCase;
     private final RefreshTokenUseCase refreshTokenUseCase;
     private final LogoutUseCase logoutUseCase;
+    private final ChangePasswordUseCase changePasswordUseCase;
+    private final RequestPasswordResetUseCase requestPasswordResetUseCase;
+    private final ConfirmPasswordResetUseCase confirmPasswordResetUseCase;
     private final CookieUtils cookieUtils;
-    private final SpringDataUserCredentialRepository userRepository;
-    private final PasswordEncoder passwordEncoder;
 
     public AuthController(LoginUseCase loginUseCase,
                           RefreshTokenUseCase refreshTokenUseCase,
                           LogoutUseCase logoutUseCase,
-                          CookieUtils cookieUtils,
-                          SpringDataUserCredentialRepository userRepository,
-                          PasswordEncoder passwordEncoder) {
+                          ChangePasswordUseCase changePasswordUseCase,
+                          RequestPasswordResetUseCase requestPasswordResetUseCase,
+                          ConfirmPasswordResetUseCase confirmPasswordResetUseCase,
+                          CookieUtils cookieUtils) {
         this.loginUseCase = loginUseCase;
         this.refreshTokenUseCase = refreshTokenUseCase;
         this.logoutUseCase = logoutUseCase;
+        this.changePasswordUseCase = changePasswordUseCase;
+        this.requestPasswordResetUseCase = requestPasswordResetUseCase;
+        this.confirmPasswordResetUseCase = confirmPasswordResetUseCase;
         this.cookieUtils = cookieUtils;
-        this.userRepository = userRepository;
-        this.passwordEncoder = passwordEncoder;
     }
 
     @PostMapping("/login")
@@ -93,51 +97,22 @@ public class AuthController {
     @Operation(summary = "Change logged in user's password")
     public ResponseEntity<ApiResponse<Void>> changePassword(
             @RequestBody Map<String, String> request) {
-        String currentPassword = request.get("currentPassword");
-        String newPassword = request.get("newPassword");
-
-        if (currentPassword == null || currentPassword.isBlank()) {
-            throw new IllegalArgumentException("Current password is required");
-        }
-        if (newPassword == null || newPassword.isBlank()) {
-            throw new IllegalArgumentException("New password is required");
-        }
-
         String username = SecurityContextHolder.getContext().getAuthentication().getName();
-        UserAccountEntity user = userRepository.findByUsername(username)
-                .orElseThrow(() -> new NoSuchElementException("User not found: " + username));
-
-        if (!passwordEncoder.matches(currentPassword, user.getPasswordHash())) {
-            throw new IllegalArgumentException("Incorrect current password");
-        }
-
-        user.setPasswordHash(passwordEncoder.encode(newPassword));
-        userRepository.save(user);
-
-        return ResponseEntity.ok(ApiResponse.success("Password changed successfully"));
+        return ResponseEntity.ok(changePasswordUseCase.changePassword(
+                username, request.get("currentPassword"), request.get("newPassword")));
     }
 
-    @PostMapping("/reset-password")
-    @Operation(summary = "Reset password using registered email verification")
-    public ResponseEntity<ApiResponse<Void>> resetPassword(@RequestBody Map<String, String> request) {
-        String username = request.get("username");
-        String email = request.get("email");
-        String newPassword = request.get("newPassword");
+    @PostMapping("/reset-password/request")
+    @Operation(summary = "Request password reset - generates OTP (returned in response for dev, emailed in production)")
+    public ResponseEntity<ApiResponse<Map<String, String>>> requestPasswordReset(
+            @RequestBody ResetPasswordRequest request) {
+        return ResponseEntity.ok(requestPasswordResetUseCase.requestReset(request));
+    }
 
-        if (username == null || username.isBlank() || email == null || email.isBlank() || newPassword == null || newPassword.isBlank()) {
-            throw new IllegalArgumentException("Username, email, and new password are required");
-        }
-
-        UserAccountEntity user = userRepository.findByUsername(username)
-                .orElseThrow(() -> new IllegalArgumentException("Username or email is incorrect"));
-
-        if (user.getEmail() == null || !email.equalsIgnoreCase(user.getEmail())) {
-            throw new IllegalArgumentException("Username or email is incorrect");
-        }
-
-        user.setPasswordHash(passwordEncoder.encode(newPassword));
-        userRepository.save(user);
-
-        return ResponseEntity.ok(ApiResponse.success("Password reset successfully"));
+    @PostMapping("/reset-password/confirm")
+    @Operation(summary = "Confirm password reset with OTP and set new password")
+    public ResponseEntity<ApiResponse<Void>> confirmPasswordReset(
+            @RequestBody ConfirmResetPasswordRequest request) {
+        return ResponseEntity.ok(confirmPasswordResetUseCase.confirmReset(request));
     }
 }

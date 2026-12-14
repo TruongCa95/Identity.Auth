@@ -11,5 +11,9 @@ public interface UserCredentialRepository {
 
     boolean existsByEmail(String email);
 
+    boolean existsByUsernameAndEmail(String username, String email);
+
     void save(UserAccount userAccount);
+
+    void updatePassword(String username, String newPasswordHash);
 }

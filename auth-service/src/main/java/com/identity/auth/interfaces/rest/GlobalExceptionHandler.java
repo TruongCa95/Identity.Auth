@@ -4,6 +4,7 @@ import com.identity.auth.application.dto.ErrorResponse;
 import com.identity.auth.domain.exception.DuplicateEmailException;
 import com.identity.auth.domain.exception.DuplicateUsernameException;
 import com.identity.auth.domain.exception.InvalidCredentialsException;
+import com.identity.auth.domain.exception.InvalidOtpException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -34,6 +35,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(InvalidCredentialsException.class)
     public ResponseEntity<ErrorResponse> handleInvalidCredentials(InvalidCredentialsException ex, HttpServletRequest request) {
         return build(HttpStatus.UNAUTHORIZED, "Unauthorized", ex.getMessage(), request, null);
+    }
+
+    @ExceptionHandler(InvalidOtpException.class)
+    public ResponseEntity<ErrorResponse> handleInvalidOtp(InvalidOtpException ex, HttpServletRequest request) {
+        return build(HttpStatus.BAD_REQUEST, "Invalid OTP", ex.getMessage(), request, null);
     }
 
     @ExceptionHandler(BadCredentialsException.class)

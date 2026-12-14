@@ -1,3 +1,4 @@
+DROP TABLE IF EXISTS PasswordResetTokens;
 DROP TABLE IF EXISTS RefreshTokens;
 DROP TABLE IF EXISTS RolePermissions;
 DROP TABLE IF EXISTS UserRoles;
@@ -126,4 +127,15 @@ CREATE TABLE RefreshTokens (
     PRIMARY KEY (Id),
     CONSTRAINT FK_RefreshTokens_Users FOREIGN KEY (UserId) REFERENCES Users(Id) ON DELETE CASCADE,
     CONSTRAINT UK_RefreshTokens_TokenHash UNIQUE (TokenHash)
+);
+
+CREATE TABLE PasswordResetTokens (
+    Id CHAR(36) NOT NULL,
+    UserId CHAR(36) NOT NULL,
+    OtpHash VARCHAR(512) NOT NULL,
+    ExpiresAt TIMESTAMP NOT NULL,
+    IsUsed TINYINT NOT NULL DEFAULT 0,
+    CreatedAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (Id),
+    CONSTRAINT FK_PasswordResetTokens_Users FOREIGN KEY (UserId) REFERENCES Users(Id) ON DELETE CASCADE
 );

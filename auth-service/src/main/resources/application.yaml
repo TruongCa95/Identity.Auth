@@ -40,6 +40,8 @@ jwt:
   issuer: https://auth.company.com
   audience: core-platform-api
   expiration-ms: 900000
+  rsa:
+    key-dir: ./keys
 
 cookie:
   secure: false
