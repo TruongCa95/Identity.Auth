@@ -13,9 +13,14 @@ spring:
     # driverClassName: org.h2.Driver
     # username: sa
     # password: 
+  servlet:
+    multipart:
+      # Profile pictures: the controller and AvatarStorage enforce the same 2 MB; larger requests are refused early.
+      max-file-size: 2MB
+      max-request-size: 3MB
   h2:
     console:
-      enabled: true
+      enabled: false # Never expose the H2 console (also denied in SecurityConfig).
       path: /h2-console
   jpa:
     hibernate:
@@ -26,22 +31,68 @@ spring:
   sql:
     init:
       mode: never # Tắt tự động chạy script SQL vì DB đã có sẵn Data
+  # F2 (D17): Flyway owns the Auth schema (db/migration). Existing databases are adopted at version 0 and V1 is a
+  # no-op there (CREATE TABLE IF NOT EXISTS). The history table is Auth-specific because the schema is shared
+  # with the .NET service. clean is always disabled.
+  flyway:
+    enabled: ${FLYWAY_ENABLED:true}
+    locations: classpath:db/migration
+    table: auth_flyway_schema_history
+    baseline-on-migrate: true
+    baseline-version: 0
+    validate-on-migrate: true
+    clean-disabled: true
 
+# API docs are off unless explicitly enabled (local development: API_DOCS_ENABLED=true).
 springdoc:
   api-docs:
     path: /v3/api-docs
-    enabled: true
+    enabled: ${API_DOCS_ENABLED:false}
   swagger-ui:
     path: /swagger-ui.html
-    enabled: true
+    enabled: ${API_DOCS_ENABLED:false}
     operations-sorter: method
 
 jwt:
   issuer: https://auth.company.com
-  audience: core-platform-api
-  expiration-ms: 900000
+  # Phase 1 (D5): one audience per token. The browser gets a business-API token at login and an admin token
+  # (auth-api, short-lived) only by asking /refresh for it. Services get auth-internal-api tokens from /oauth2/token.
+  audiences:
+    business: core-platform-api
+    admin: auth-api
+    internal: auth-internal-api
+  expiration-ms: 900000         # core-platform-api: 15 min
+  admin-expiration-ms: 300000   # auth-api: 5 min
+  service-expiration-ms: 300000 # auth-internal-api: 5 min
   rsa:
-    key-dir: ./keys
+    # Signing key location. Provision it outside the repository (secret store / mounted volume).
+    key-dir: ${JWT_RSA_KEY_DIR:./keys}
+    # Generating a key when none exists is for local development only (JWT_RSA_ALLOW_GENERATE=true).
+    allow-generate: ${JWT_RSA_ALLOW_GENERATE:false}
+    # Key ids that were exposed and must never be trusted or used again (emergency rotation, Phase S).
+    # f364b595...: Identity.Auth/keys, committed to git. cb7f17ad...: auth-service/keys, stored next to the repo.
+    compromised-kids: f364b595-9859-498f-ac00-46a3373d7aad,cb7f17ad-4aea-457a-a8ae-852bab904a9e
+
+security:
+  platform:
+    # Tenant ids whose SYSTEM_ADMIN users may use /api/platform/**. Empty = nobody (fails closed).
+    tenant-ids: ${PLATFORM_TENANT_IDS:}
+  # In-memory limits, "limit/windowSeconds", per instance. Over the limit: 429 with Retry-After.
+  rate-limit:
+    login-per-ip: ${RATE_LIMIT_LOGIN_PER_IP:20/60}
+    login-failures-per-account: ${RATE_LIMIT_LOGIN_FAILURES:5/60}
+    token-per-ip: ${RATE_LIMIT_TOKEN_PER_IP:30/60}
+    reset-per-ip: ${RATE_LIMIT_RESET_PER_IP:10/300}
+    reset-failures-per-account: ${RATE_LIMIT_RESET_FAILURES:5/300}
+
+auth:
+  password-reset:
+    # Returns the one-time code in the HTTP response. Local development ONLY: anyone could reset any password.
+    # Until an email sender exists, a reset cannot be completed where this is off.
+    expose-otp: ${PASSWORD_RESET_EXPOSE_OTP:false}
+
+cors:
+  allowed-origin-patterns: ${CORS_ALLOWED_ORIGIN_PATTERNS:http://localhost:*,http://127.0.0.1:*}
 
 cookie:
   secure: false

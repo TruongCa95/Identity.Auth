@@ -1,0 +1,122 @@
+# Live Auth schema reference (structure only, no data), captured 2026-12-14 from local MySQL 8.0.42.
+# Table names in lower case. Same format as the .NET live-schema.reference.txt. Change only with a new Flyway version.
+passwordresettokens | CreatedAt | datetime(6) | NO | CURRENT_TIMESTAMP(6) | DEFAULT_GENERATED | 
+passwordresettokens | ExpiresAt | datetime(6) | NO | <null> |  | 
+passwordresettokens | FK_PasswordResetTokens_Users | 1 | UserId
+passwordresettokens | FK_PasswordResetTokens_Users | UserId | users | Id | CASCADE
+passwordresettokens | Id | char(36) | NO | <null> |  | utf8mb4_unicode_ci
+passwordresettokens | IsUsed | tinyint(1) | NO | 0 |  | 
+passwordresettokens | OtpHash | varchar(512) | NO | <null> |  | utf8mb4_unicode_ci
+passwordresettokens | PRIMARY | 0 | Id
+passwordresettokens | UserId | char(36) | NO | <null> |  | utf8mb4_unicode_ci
+permissions | Action | varchar(100) | NO | <null> |  | utf8mb4_unicode_ci
+permissions | Code | varchar(100) | NO | <null> |  | utf8mb4_unicode_ci
+permissions | CreatedAt | datetime(6) | NO | CURRENT_TIMESTAMP(6) | DEFAULT_GENERATED | 
+permissions | CreatedBy | varchar(100) | YES | <null> |  | utf8mb4_unicode_ci
+permissions | Description | varchar(500) | YES | <null> |  | utf8mb4_unicode_ci
+permissions | IX_Permissions_Resource_Action | 1 | Resource,Action
+permissions | Id | char(36) | NO | <null> |  | utf8mb4_unicode_ci
+permissions | IsDeleted | tinyint(1) | NO | 0 |  | 
+permissions | PRIMARY | 0 | Id
+permissions | Resource | varchar(100) | NO | <null> |  | utf8mb4_unicode_ci
+permissions | UK_Permissions_Code | 0 | Code
+permissions | UpdatedAt | datetime(6) | YES | CURRENT_TIMESTAMP(6) | DEFAULT_GENERATED on update CURRENT_TIMESTAMP(6) | 
+permissions | UpdatedBy | varchar(100) | YES | <null> |  | utf8mb4_unicode_ci
+refreshtokens | CreatedAt | datetime(6) | NO | CURRENT_TIMESTAMP(6) | DEFAULT_GENERATED | 
+refreshtokens | CreatedBy | varchar(100) | YES | <null> |  | utf8mb4_unicode_ci
+refreshtokens | DeletedAt | datetime(6) | YES | <null> |  | 
+refreshtokens | ExpiresAt | datetime(6) | NO | <null> |  | 
+refreshtokens | FK_RefreshTokens_Users | UserId | users | Id | CASCADE
+refreshtokens | FamilyId | char(36) | NO | <null> |  | utf8mb4_unicode_ci
+refreshtokens | IX_RefreshTokens_ExpiresAt | 1 | ExpiresAt
+refreshtokens | IX_RefreshTokens_UserId | 1 | UserId
+refreshtokens | Id | char(36) | NO | <null> |  | utf8mb4_unicode_ci
+refreshtokens | IpAddress | varchar(45) | YES | <null> |  | utf8mb4_unicode_ci
+refreshtokens | IsDeleted | tinyint(1) | NO | 0 |  | 
+refreshtokens | IsRevoked | tinyint(1) | NO | 0 |  | 
+refreshtokens | LastUsedAt | datetime(6) | YES | <null> |  | 
+refreshtokens | PRIMARY | 0 | Id
+refreshtokens | ReplacedByHash | varchar(512) | YES | <null> |  | utf8mb4_unicode_ci
+refreshtokens | RevokedAt | datetime(6) | YES | <null> |  | 
+refreshtokens | TokenHash | varchar(512) | NO | <null> |  | utf8mb4_unicode_ci
+refreshtokens | UK_RefreshTokens_TokenHash | 0 | TokenHash
+refreshtokens | UpdatedAt | datetime(6) | YES | CURRENT_TIMESTAMP(6) | DEFAULT_GENERATED on update CURRENT_TIMESTAMP(6) | 
+refreshtokens | UpdatedBy | varchar(100) | YES | <null> |  | utf8mb4_unicode_ci
+refreshtokens | UserAgent | varchar(500) | YES | <null> |  | utf8mb4_unicode_ci
+refreshtokens | UserId | char(36) | NO | <null> |  | utf8mb4_unicode_ci
+refreshtokens | Version | bigint | NO | 0 |  | 
+rolepermissions | FK_RolePermissions_Permissions | PermissionId | permissions | Id | CASCADE
+rolepermissions | FK_RolePermissions_Roles | RoleId | roles | Id | CASCADE
+rolepermissions | GrantedAt | datetime(6) | NO | CURRENT_TIMESTAMP(6) | DEFAULT_GENERATED | 
+rolepermissions | GrantedBy | varchar(100) | YES | <null> |  | utf8mb4_unicode_ci
+rolepermissions | IX_RolePermissions_PermissionId | 1 | PermissionId
+rolepermissions | PRIMARY | 0 | RoleId,PermissionId
+rolepermissions | PermissionId | char(36) | NO | <null> |  | utf8mb4_unicode_ci
+rolepermissions | RoleId | char(36) | NO | <null> |  | utf8mb4_unicode_ci
+roles | Code | varchar(50) | NO | <null> |  | utf8mb4_unicode_ci
+roles | CreatedAt | datetime(6) | NO | CURRENT_TIMESTAMP(6) | DEFAULT_GENERATED | 
+roles | CreatedBy | varchar(100) | YES | <null> |  | utf8mb4_unicode_ci
+roles | Description | varchar(500) | YES | <null> |  | utf8mb4_unicode_ci
+roles | FK_Roles_Tenants | TenantId | tenants | Id | CASCADE
+roles | IX_Roles_TenantId | 1 | TenantId
+roles | Id | char(36) | NO | <null> |  | utf8mb4_unicode_ci
+roles | IsDeleted | tinyint(1) | NO | 0 |  | 
+roles | IsSystem | tinyint(1) | NO | 0 |  | 
+roles | Name | varchar(100) | NO | <null> |  | utf8mb4_unicode_ci
+roles | PRIMARY | 0 | Id
+roles | TenantId | char(36) | NO | <null> |  | utf8mb4_unicode_ci
+roles | UK_Roles_Tenant_Code | 0 | TenantId,Code
+roles | UpdatedAt | datetime(6) | YES | CURRENT_TIMESTAMP(6) | DEFAULT_GENERATED on update CURRENT_TIMESTAMP(6) | 
+roles | UpdatedBy | varchar(100) | YES | <null> |  | utf8mb4_unicode_ci
+tenants | CreatedAt | datetime(6) | NO | CURRENT_TIMESTAMP(6) | DEFAULT_GENERATED | 
+tenants | CreatedBy | varchar(100) | YES | <null> |  | utf8mb4_unicode_ci
+tenants | Description | varchar(1000) | YES | <null> |  | utf8mb4_unicode_ci
+tenants | Domain | varchar(255) | YES | <null> |  | utf8mb4_unicode_ci
+tenants | IX_Tenants_IsDeleted | 1 | IsDeleted
+tenants | IX_Tenants_Status | 1 | Status
+tenants | Id | char(36) | NO | <null> |  | utf8mb4_unicode_ci
+tenants | IsDeleted | tinyint(1) | NO | 0 |  | 
+tenants | Name | varchar(150) | NO | <null> |  | utf8mb4_unicode_ci
+tenants | PRIMARY | 0 | Id
+tenants | Slug | varchar(100) | NO | <null> |  | utf8mb4_unicode_ci
+tenants | Status | varchar(30) | NO | ACTIVE |  | utf8mb4_unicode_ci
+tenants | UK_Tenants_Slug | 0 | Slug
+tenants | UpdatedAt | datetime(6) | YES | CURRENT_TIMESTAMP(6) | DEFAULT_GENERATED on update CURRENT_TIMESTAMP(6) | 
+tenants | UpdatedBy | varchar(100) | YES | <null> |  | utf8mb4_unicode_ci
+userroles | AssignedAt | datetime(6) | NO | CURRENT_TIMESTAMP(6) | DEFAULT_GENERATED | 
+userroles | AssignedBy | varchar(100) | YES | <null> |  | utf8mb4_unicode_ci
+userroles | FK_UserRoles_Roles | RoleId | roles | Id | CASCADE
+userroles | FK_UserRoles_Users | UserId | users | Id | CASCADE
+userroles | IX_UserRoles_RoleId | 1 | RoleId
+userroles | PRIMARY | 0 | UserId,RoleId
+userroles | RoleId | char(36) | NO | <null> |  | utf8mb4_unicode_ci
+userroles | UserId | char(36) | NO | <null> |  | utf8mb4_unicode_ci
+users | Address | varchar(300) | YES | <null> |  | utf8mb4_unicode_ci
+users | CreatedAt | datetime(6) | NO | CURRENT_TIMESTAMP(6) | DEFAULT_GENERATED | 
+users | CreatedBy | varchar(100) | YES | <null> |  | utf8mb4_unicode_ci
+users | Email | varchar(255) | NO | <null> |  | utf8mb4_unicode_ci
+users | FK_Users_Tenants | TenantId | tenants | Id | CASCADE
+users | FirstName | varchar(100) | YES | <null> |  | utf8mb4_unicode_ci
+users | IX_Users_Email | 1 | Email
+users | IX_Users_IsDeleted | 1 | IsDeleted
+users | IX_Users_TenantId | 1 | TenantId
+users | IX_Users_Username | 1 | Username
+users | Id | char(36) | NO | <null> |  | utf8mb4_unicode_ci
+users | IsDeleted | tinyint(1) | NO | 0 |  | 
+users | IsEmailVerified | tinyint(1) | NO | 0 |  | 
+users | IsEnabled | tinyint(1) | NO | 1 |  | 
+users | IsLocked | tinyint(1) | NO | 0 |  | 
+users | IsMfaEnabled | tinyint(1) | NO | 0 |  | 
+users | LastLoginAt | datetime(6) | YES | <null> |  | 
+users | LastName | varchar(100) | YES | <null> |  | utf8mb4_unicode_ci
+users | Locale | varchar(50) | YES | <null> |  | utf8mb4_unicode_ci
+users | PRIMARY | 0 | Id
+users | PasswordHash | varchar(512) | NO | <null> |  | utf8mb4_unicode_ci
+users | PhoneNumber | varchar(20) | YES | <null> |  | utf8mb4_unicode_ci
+users | TenantId | char(36) | NO | <null> |  | utf8mb4_unicode_ci
+users | TimeZone | varchar(50) | YES | <null> |  | utf8mb4_unicode_ci
+users | UK_Users_Tenant_Email | 0 | TenantId,Email
+users | UK_Users_Tenant_Username | 0 | TenantId,Username
+users | UpdatedAt | datetime(6) | YES | CURRENT_TIMESTAMP(6) | DEFAULT_GENERATED on update CURRENT_TIMESTAMP(6) | 
+users | UpdatedBy | varchar(100) | YES | <null> |  | utf8mb4_unicode_ci
+users | Username | varchar(100) | NO | <null> |  | utf8mb4_unicode_ci

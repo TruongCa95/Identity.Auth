@@ -34,3 +34,6 @@ build/
 
 ### RSA Keys ###
 keys/
+
+### Uploaded profile pictures (profile.avatar-dir) ###
+/data/

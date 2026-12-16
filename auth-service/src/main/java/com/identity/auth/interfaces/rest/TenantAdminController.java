@@ -1,13 +1,16 @@
 package com.identity.auth.interfaces.rest;
 
 import com.identity.auth.application.dto.ApiResponse;
-import com.identity.auth.domain.model.TenantContext;
 import com.identity.auth.infrastructure.persistence.entity.PermissionEntity;
 import com.identity.auth.infrastructure.persistence.entity.RoleEntity;
 import com.identity.auth.infrastructure.persistence.entity.UserAccountEntity;
 import com.identity.auth.infrastructure.persistence.repository.SpringDataPermissionRepository;
 import com.identity.auth.infrastructure.persistence.repository.SpringDataRoleRepository;
 import com.identity.auth.infrastructure.persistence.repository.SpringDataUserCredentialRepository;
+import com.identity.auth.infrastructure.security.CurrentUserAccess;
+import com.identity.auth.infrastructure.security.authz.PolicyVersionService;
+import com.identity.auth.infrastructure.security.authz.RoleAdministrationService;
+import com.identity.auth.infrastructure.security.authz.RoleAdministrationService.Actor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -16,6 +19,19 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.*;
 
+/**
+ * Tenant-level user and role administration.
+ * <p>
+ * The tenant is always the authenticated caller's own (from the validated token), never a header or parameter.
+ * Reads are open to any active member of that tenant (the schedule dashboard lists teachers from here).
+ * <p>
+ * Phase 3: every change needs its USER_ADMIN / AUTHZ_ADMIN permission, read from the database on each call (the
+ * tenant's ADMIN system role holds them all), and passes the escalation guard of {@link RoleAdministrationService}:
+ * an administrator acts only on users no more powerful than themselves, assigns or removes only roles whose
+ * permissions they hold, and can never leave the tenant without an active administrator. Each change increments the
+ * tenant's policy version and is audited in the same transaction. Reserved platform role codes can never be created
+ * or assigned here, and new roles start without permissions.
+ */
 @RestController
 @RequestMapping("/api/admin")
 public class TenantAdminController {
@@ -24,44 +40,40 @@ public class TenantAdminController {
     private final SpringDataRoleRepository roleRepository;
     private final SpringDataPermissionRepository permissionRepository;
     private final PasswordEncoder passwordEncoder;
+    private final CurrentUserAccess access;
+    private final PolicyVersionService policyVersions;
+    private final RoleAdministrationService administration;
 
     public TenantAdminController(SpringDataUserCredentialRepository userRepository,
             SpringDataRoleRepository roleRepository,
             SpringDataPermissionRepository permissionRepository,
-            PasswordEncoder passwordEncoder) {
+            PasswordEncoder passwordEncoder,
+            CurrentUserAccess access,
+            PolicyVersionService policyVersions,
+            RoleAdministrationService administration) {
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
         this.permissionRepository = permissionRepository;
         this.passwordEncoder = passwordEncoder;
+        this.access = access;
+        this.policyVersions = policyVersions;
+        this.administration = administration;
     }
 
-    @GetMapping("/users")
-    // @PreAuthorize("isAuthenticated()")
-    public ResponseEntity<ApiResponse<List<UserAccountEntity>>> listUsers() {
-        String tenantId = TenantContext.getCurrentTenantId();
-        if (tenantId == null || tenantId.isBlank()) {
-            throw new IllegalArgumentException("Tenant context is required");
-        }
-        List<UserAccountEntity> users = userRepository.findByTenantIdAndIsDeletedFalse(tenantId);
-        return ResponseEntity.ok(ApiResponse.success("Users retrieved successfully", users));
+    /** The codes a tenant role can hold: active catalog codes of tenant scope (never platform or legacy codes). */
+    private List<PermissionEntity> grantablePermissions() {
+        return permissionRepository.findByIsDeletedFalse().stream()
+                .filter(p -> p.isActive() && PermissionEntity.SCOPE_TENANT.equals(p.getScope()))
+                .toList();
     }
 
-    @PostMapping("/users")
-    @Transactional
-    public ResponseEntity<ApiResponse<UserAccountEntity>> createUser(@RequestBody Map<String, Object> request) {
-        String tenantId = TenantContext.getCurrentTenantId();
-        if (tenantId == null || tenantId.isBlank()) {
-            throw new IllegalArgumentException("Tenant context is required");
+    private static void rejectReservedRoleCodes(Collection<String> roleCodes) {
+        if (roleCodes != null && roleCodes.stream().anyMatch(CurrentUserAccess::isReservedRoleCode)) {
+            throw new SecurityException("This role cannot be created or assigned by a tenant administrator");
         }
+    }
 
-        String username = (String) request.get("username");
-        String email = (String) request.get("email");
-        String password = (String) request.get("password");
-        String firstName = (String) request.get("firstName");
-        String lastName = (String) request.get("lastName");
-        String phoneNumber = (String) request.get("phoneNumber");
-        String address = (String) request.get("address");
-
+    private static List<String> roleCodes(Map<String, Object> request) {
         List<String> roleCodes = new ArrayList<>();
         Object rolesObj = request.get("roleCodes");
         if (rolesObj instanceof List<?>) {
@@ -72,6 +84,67 @@ public class TenantAdminController {
         } else if (request.get("roleCode") instanceof String singleRole) {
             roleCodes.add(singleRole);
         }
+        return roleCodes;
+    }
+
+    private static Long expectedVersion(Map<String, ?> request) {
+        Object value = request.get("expectedVersion");
+        return value instanceof Number n ? n.longValue() : null;
+    }
+
+    /** Existing roles by code; an unknown code becomes a new, empty role (ADMIN always as the system role). */
+    private Set<RoleEntity> resolveRoles(String tenantId, List<String> roleCodes) {
+        Set<RoleEntity> resolved = new LinkedHashSet<>();
+        for (String roleCode : roleCodes) {
+            if (roleCode.equalsIgnoreCase(RoleAdministrationService.ADMIN)) {
+                resolved.add(administration.adminRole(tenantId));
+                continue;
+            }
+            resolved.add(roleRepository.findByTenantIdAndCode(tenantId, roleCode)
+                    .filter(r -> !r.isDeleted())
+                    .orElseGet(() -> roleRepository.save(
+                            new RoleEntity(UUID.randomUUID().toString(), tenantId, roleCode, roleCode.toLowerCase() + " Role"))));
+        }
+        return resolved;
+    }
+
+    private UserAccountEntity userOfTenant(String id, String tenantId) {
+        UserAccountEntity user = userRepository.findById(id)
+                .filter(u -> !u.isDeleted())
+                .orElseThrow(() -> new NoSuchElementException("User not found with ID: " + id));
+        if (!user.getTenantId().equals(tenantId)) {
+            throw new SecurityException("Unauthorized to modify user from another tenant");
+        }
+        return user;
+    }
+
+    @GetMapping("/users")
+    @PreAuthorize("@access.isTenantMember()")
+    public ResponseEntity<ApiResponse<List<UserAccountEntity>>> listUsers() {
+        String tenantId = access.requireTenantId();
+        if (tenantId == null || tenantId.isBlank()) {
+            throw new IllegalArgumentException("Tenant context is required");
+        }
+        List<UserAccountEntity> users = userRepository.findByTenantIdAndIsDeletedFalse(tenantId);
+        return ResponseEntity.ok(ApiResponse.success("Users retrieved successfully", users));
+    }
+
+    @PostMapping("/users")
+    @PreAuthorize("@access.can('USER_ADMIN.CREATE')")
+    @Transactional
+    public ResponseEntity<ApiResponse<UserAccountEntity>> createUser(@RequestBody Map<String, Object> request) {
+        Actor actor = administration.actor();
+        String tenantId = actor.tenantId();
+        policyVersions.lockAndCheck(tenantId, expectedVersion(request));
+
+        String username = (String) request.get("username");
+        String email = (String) request.get("email");
+        String password = (String) request.get("password");
+        String firstName = (String) request.get("firstName");
+        String lastName = (String) request.get("lastName");
+        String phoneNumber = (String) request.get("phoneNumber");
+        String address = (String) request.get("address");
+        List<String> roleCodes = roleCodes(request);
 
         if (username == null || username.isBlank()) {
             throw new IllegalArgumentException("Username is required");
@@ -82,6 +155,7 @@ public class TenantAdminController {
         if (roleCodes.isEmpty()) {
             throw new IllegalArgumentException("Ít nhất một Vai trò phải được chọn!");
         }
+        rejectReservedRoleCodes(roleCodes);
 
         if (email != null && !email.isBlank()) {
             if (!email.matches("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")) {
@@ -95,7 +169,7 @@ public class TenantAdminController {
             }
         }
 
-        if (userRepository.existsByUsername(username)) {
+        if (userRepository.existsByTenantIdAndUsername(tenantId, username)) {
             throw new IllegalArgumentException("Username '" + username + "' is already in use");
         }
 
@@ -109,80 +183,58 @@ public class TenantAdminController {
             }
         }
 
-        String userId = UUID.randomUUID().toString();
-        String encodedPassword = passwordEncoder.encode(password);
+        Set<RoleEntity> roles = resolveRoles(tenantId, roleCodes);
+        administration.ensureCanAssign(actor, Set.of(), roles, "USER_CREATE");
 
         UserAccountEntity user = new UserAccountEntity(
-                userId,
+                UUID.randomUUID().toString(),
                 tenantId,
                 username,
                 email != null && !email.isBlank() ? email : username + "@" + tenantId + ".com",
-                encodedPassword);
+                passwordEncoder.encode(password));
         user.setFirstName(firstName);
         user.setLastName(lastName);
         user.setPhoneNumber(phoneNumber);
         user.setAddress(address);
-
-        for (String roleCode : roleCodes) {
-            RoleEntity role = roleRepository.findByTenantIdAndCode(tenantId, roleCode)
-                    .orElseGet(() -> {
-                        String roleId = UUID.randomUUID().toString();
-                        RoleEntity newRole = new RoleEntity(roleId, tenantId, roleCode,
-                                roleCode.toLowerCase() + " Role");
-
-                        if (roleCode.equalsIgnoreCase("ADMIN")) {
-                            newRole.getPermissions().addAll(permissionRepository.findByIsDeletedFalse());
-                        } else {
-                            List<PermissionEntity> all = permissionRepository.findByIsDeletedFalse();
-                            for (PermissionEntity p : all) {
-                                if (p.getCode().endsWith(":read")) {
-                                    newRole.getPermissions().add(p);
-                                }
-                            }
-                        }
-                        return roleRepository.save(newRole);
-                    });
-            user.getRoles().add(role);
-        }
+        user.getRoles().addAll(roles);
 
         userRepository.save(user);
+        administration.commit(actor, "USER_CREATE", "USER", user.getId(), "roles=" + codes(roles));
         return ResponseEntity.ok(ApiResponse.success("User created successfully", user));
     }
 
     @PutMapping("/users/{id}/status")
+    @PreAuthorize("@access.can('USER_ADMIN.STATUS')")
+    @Transactional
     public ResponseEntity<ApiResponse<UserAccountEntity>> toggleUserStatus(
             @PathVariable String id,
-            @RequestBody Map<String, Boolean> request) {
-        String tenantId = TenantContext.getCurrentTenantId();
-        UserAccountEntity user = userRepository.findById(id)
-                .filter(u -> !u.isDeleted())
-                .orElseThrow(() -> new NoSuchElementException("User not found with ID: " + id));
+            @RequestBody Map<String, Object> request) {
+        Actor actor = administration.actor();
+        policyVersions.lockAndCheck(actor.tenantId(), expectedVersion(request));
+        UserAccountEntity user = userOfTenant(id, actor.tenantId());
 
-        if (!user.getTenantId().equals(tenantId)) {
-            throw new SecurityException("Unauthorized to modify user from another tenant");
-        }
-
-        Boolean enabled = request.get("enabled");
-        if (enabled != null) {
+        if (request.get("enabled") instanceof Boolean enabled && enabled != user.isEnabled()) {
+            administration.ensureCanManageUser(actor, user, "USER_STATUS");
+            long admins = administration.activeAdministrators(actor.tenantId());
             user.setEnabled(enabled);
             userRepository.save(user);
+            administration.ensureAdministratorRemains(actor, admins, "USER_STATUS");
+            administration.commit(actor, "USER_STATUS", "USER", user.getId(), "enabled=" + enabled);
         }
 
         return ResponseEntity.ok(ApiResponse.success("User status updated successfully", user));
     }
 
     @PutMapping("/users/{id}/password")
+    @PreAuthorize("@access.can('USER_ADMIN.PASSWORD_RESET')")
+    @Transactional
     public ResponseEntity<ApiResponse<Void>> resetUserPassword(
             @PathVariable String id,
             @RequestBody Map<String, String> request) {
-        String tenantId = TenantContext.getCurrentTenantId();
-        UserAccountEntity user = userRepository.findById(id)
-                .filter(u -> !u.isDeleted())
-                .orElseThrow(() -> new NoSuchElementException("User not found with ID: " + id));
-
-        if (!user.getTenantId().equals(tenantId)) {
-            throw new SecurityException("Unauthorized to modify user from another tenant");
-        }
+        Actor actor = administration.actor();
+        UserAccountEntity user = userOfTenant(id, actor.tenantId());
+        // A password reset on a more powerful account would be a takeover.
+        administration.ensureCanManageUser(actor, user, "USER_PASSWORD_RESET");
 
         String newPassword = request.get("newPassword");
         if (newPassword == null || newPassword.isBlank()) {
@@ -196,22 +248,16 @@ public class TenantAdminController {
     }
 
     @PutMapping("/users/{id}")
+    @PreAuthorize("@access.can('USER_ADMIN.UPDATE')")
     @Transactional
     public ResponseEntity<ApiResponse<UserAccountEntity>> updateUser(
             @PathVariable String id,
             @RequestBody Map<String, Object> request) {
-        String tenantId = TenantContext.getCurrentTenantId();
-        if (tenantId == null || tenantId.isBlank()) {
-            throw new IllegalArgumentException("Tenant context is required");
-        }
-
-        UserAccountEntity user = userRepository.findById(id)
-                .filter(u -> !u.isDeleted())
-                .orElseThrow(() -> new NoSuchElementException("User not found with ID: " + id));
-
-        if (!user.getTenantId().equals(tenantId)) {
-            throw new SecurityException("Unauthorized to modify user from another tenant");
-        }
+        Actor actor = administration.actor();
+        String tenantId = actor.tenantId();
+        policyVersions.lockAndCheck(tenantId, expectedVersion(request));
+        UserAccountEntity user = userOfTenant(id, tenantId);
+        administration.ensureCanManageUser(actor, user, "USER_UPDATE");
 
         String email = (String) request.get("email");
         String firstName = (String) request.get("firstName");
@@ -237,58 +283,53 @@ public class TenantAdminController {
         user.setPhoneNumber(phoneNumber);
         user.setAddress(address);
 
-        List<String> roleCodes = new ArrayList<>();
-        Object rolesObj = request.get("roleCodes");
-        if (rolesObj instanceof List<?>) {
-            for (Object o : (List<?>) rolesObj) {
-                if (o instanceof String)
-                    roleCodes.add((String) o);
-            }
-        }
-
+        List<String> roleCodes = request.get("roleCodes") instanceof List<?> ? roleCodes(request) : List.of();
+        rejectReservedRoleCodes(roleCodes);
+        String change = "profile";
         if (!roleCodes.isEmpty()) {
-            user.getRoles().clear();
-            for (String roleCode : roleCodes) {
-                RoleEntity role = roleRepository.findByTenantIdAndCode(tenantId, roleCode)
-                        .orElseGet(() -> {
-                            String roleId = UUID.randomUUID().toString();
-                            RoleEntity newRole = new RoleEntity(roleId, tenantId, roleCode,
-                                    roleCode.toLowerCase() + " Role");
-                            return roleRepository.save(newRole);
-                        });
-                user.getRoles().add(role);
+            Set<RoleEntity> before = new LinkedHashSet<>(user.getRoles());
+            Set<RoleEntity> after = resolveRoles(tenantId, roleCodes);
+            if (!codes(before).equals(codes(after))) {
+                administration.ensureCanAssign(actor, before, after, "USER_ROLES_SET");
+                long admins = administration.activeAdministrators(tenantId);
+                user.getRoles().clear();
+                user.getRoles().addAll(after);
+                userRepository.save(user);
+                administration.ensureAdministratorRemains(actor, admins, "USER_ROLES_SET");
+                change = "roles " + codes(before) + " -> " + codes(after);
             }
         }
 
         userRepository.save(user);
+        administration.commit(actor, change.startsWith("roles") ? "USER_ROLES_SET" : "USER_UPDATE", "USER", user.getId(), change);
         return ResponseEntity.ok(ApiResponse.success("User updated successfully", user));
     }
 
     @DeleteMapping("/users/{id}")
+    @PreAuthorize("@access.can('USER_ADMIN.DELETE')")
     @Transactional
     public ResponseEntity<ApiResponse<Void>> deleteUser(@PathVariable String id) {
-        String tenantId = TenantContext.getCurrentTenantId();
-        if (tenantId == null || tenantId.isBlank()) {
-            throw new IllegalArgumentException("Tenant context is required");
+        Actor actor = administration.actor();
+        policyVersions.lockAndCheck(actor.tenantId(), null);
+        UserAccountEntity user = userOfTenant(id, actor.tenantId());
+        if (user.getId().equals(actor.userId())) {
+            throw new IllegalArgumentException("You cannot delete your own account");
         }
+        administration.ensureCanManageUser(actor, user, "USER_DELETE");
 
-        UserAccountEntity user = userRepository.findById(id)
-                .filter(u -> !u.isDeleted())
-                .orElseThrow(() -> new NoSuchElementException("User not found with ID: " + id));
-
-        if (!user.getTenantId().equals(tenantId)) {
-            throw new SecurityException("Unauthorized to modify user from another tenant");
-        }
-
+        long admins = administration.activeAdministrators(actor.tenantId());
         user.setDeleted(true);
         userRepository.save(user);
+        administration.ensureAdministratorRemains(actor, admins, "USER_DELETE");
+        administration.commit(actor, "USER_DELETE", "USER", user.getId(), "deleted");
 
         return ResponseEntity.ok(ApiResponse.success("User deleted successfully"));
     }
 
     @GetMapping("/roles")
+    @PreAuthorize("@access.isTenantMember()")
     public ResponseEntity<ApiResponse<List<RoleEntity>>> listRoles() {
-        String tenantId = TenantContext.getCurrentTenantId();
+        String tenantId = access.requireTenantId();
         if (tenantId == null || tenantId.isBlank()) {
             throw new IllegalArgumentException("Tenant context is required");
         }
@@ -296,94 +337,35 @@ public class TenantAdminController {
         return ResponseEntity.ok(ApiResponse.success("Roles retrieved successfully", roles));
     }
 
+    /** The older role editor: the same guard, audit and version handling as the permission matrix. */
     @PostMapping("/roles")
-    @Transactional
+    @PreAuthorize("@access.can('AUTHZ_ADMIN.ROLE_CREATE')")
+    @SuppressWarnings("unchecked")
     public ResponseEntity<ApiResponse<RoleEntity>> createRole(@RequestBody Map<String, Object> request) {
-        String tenantId = TenantContext.getCurrentTenantId();
-        if (tenantId == null || tenantId.isBlank()) {
-            throw new IllegalArgumentException("Tenant context is required");
-        }
-
-        String code = (String) request.get("code");
-        String name = (String) request.get("name");
-        String description = (String) request.get("description");
-        List<String> permissionCodes = (List<String>) request.get("permissionCodes");
-
-        if (code == null || code.isBlank()) {
-            throw new IllegalArgumentException("Role Code is required");
-        }
-        if (name == null || name.isBlank()) {
-            throw new IllegalArgumentException("Role Name is required");
-        }
-
-        Optional<RoleEntity> existing = roleRepository.findByTenantIdAndCode(tenantId, code);
-        if (existing.isPresent()) {
-            throw new IllegalArgumentException("Role with code '" + code + "' already exists in this tenant");
-        }
-
-        String roleId = UUID.randomUUID().toString();
-        RoleEntity role = new RoleEntity(roleId, tenantId, code.toUpperCase(), name);
-        role.setDescription(description);
-
-        if (permissionCodes != null && !permissionCodes.isEmpty()) {
-            List<PermissionEntity> all = permissionRepository.findByIsDeletedFalse();
-            for (PermissionEntity p : all) {
-                if (permissionCodes.contains(p.getCode())) {
-                    role.getPermissions().add(p);
-                }
-            }
-        }
-
-        roleRepository.save(role);
-        return ResponseEntity.ok(ApiResponse.success("Role created successfully", role));
+        var created = administration.createRole((String) request.get("code"), (String) request.get("name"),
+                (String) request.get("description"), (List<String>) request.get("permissionCodes"), expectedVersion(request));
+        return ResponseEntity.ok(ApiResponse.success("Role created successfully", roleRepository.findById(created.id()).orElseThrow()));
     }
 
     @PutMapping("/roles/{id}")
-    @Transactional
+    @PreAuthorize("@access.can('AUTHZ_ADMIN.ROLE_UPDATE')")
+    @SuppressWarnings("unchecked")
     public ResponseEntity<ApiResponse<RoleEntity>> updateRole(
             @PathVariable String id,
             @RequestBody Map<String, Object> request) {
-        String tenantId = TenantContext.getCurrentTenantId();
-        if (tenantId == null || tenantId.isBlank()) {
-            throw new IllegalArgumentException("Tenant context is required");
-        }
-
-        RoleEntity role = roleRepository.findById(id)
-                .filter(r -> !r.isDeleted())
-                .orElseThrow(() -> new NoSuchElementException("Role not found with ID: " + id));
-
-        if (!role.getTenantId().equals(tenantId)) {
-            throw new SecurityException("Unauthorized to modify role from another tenant");
-        }
-
-        String name = (String) request.get("name");
-        String description = (String) request.get("description");
-        List<String> permissionCodes = (List<String>) request.get("permissionCodes");
-
-        if (name == null || name.isBlank()) {
-            throw new IllegalArgumentException("Role Name is required");
-        }
-
-        role.setName(name);
-        role.setDescription(description);
-
-        role.getPermissions().clear();
-        if (permissionCodes != null && !permissionCodes.isEmpty()) {
-            List<PermissionEntity> all = permissionRepository.findByIsDeletedFalse();
-            for (PermissionEntity p : all) {
-                if (permissionCodes.contains(p.getCode())) {
-                    role.getPermissions().add(p);
-                }
-            }
-        }
-
-        roleRepository.save(role);
-        return ResponseEntity.ok(ApiResponse.success("Role updated successfully", role));
+        administration.updateRole(id, (String) request.get("name"), (String) request.get("description"),
+                (List<String>) request.get("permissionCodes"), expectedVersion(request));
+        return ResponseEntity.ok(ApiResponse.success("Role updated successfully", roleRepository.findById(id).orElseThrow()));
     }
 
     @GetMapping("/permissions")
+    @PreAuthorize("@access.isTenantMember()")
     public ResponseEntity<ApiResponse<List<PermissionEntity>>> listPermissions() {
-        List<PermissionEntity> permissions = permissionRepository.findByIsDeletedFalse();
-        return ResponseEntity.ok(ApiResponse.success("Permissions retrieved successfully", permissions));
+        // Only what a tenant role can actually hold: the active tenant-scope catalog.
+        return ResponseEntity.ok(ApiResponse.success("Permissions retrieved successfully", grantablePermissions()));
+    }
+
+    private static List<String> codes(Collection<RoleEntity> roles) {
+        return roles.stream().map(RoleEntity::getCode).sorted().toList();
     }
 }

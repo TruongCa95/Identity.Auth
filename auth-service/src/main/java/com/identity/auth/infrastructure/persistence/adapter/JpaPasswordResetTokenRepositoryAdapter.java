@@ -1,50 +1,38 @@
 package com.identity.auth.infrastructure.persistence.adapter;
 
-import com.identity.auth.domain.model.PasswordResetToken;
-import com.identity.auth.domain.port.out.PasswordResetTokenRepository;
-import com.identity.auth.infrastructure.persistence.entity.PasswordResetTokenEntity;
-import com.identity.auth.infrastructure.persistence.entity.UserAccountEntity;
-import com.identity.auth.infrastructure.persistence.repository.SpringDataPasswordResetTokenRepository;
-import com.identity.auth.infrastructure.persistence.repository.SpringDataUserCredentialRepository;
+import java.time.Instant;
+import java.util.Optional;
+
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Instant;
-import java.util.Optional;
+import com.identity.auth.domain.model.PasswordResetToken;
+import com.identity.auth.domain.port.out.PasswordResetTokenRepository;
+import com.identity.auth.infrastructure.persistence.entity.PasswordResetTokenEntity;
+import com.identity.auth.infrastructure.persistence.repository.SpringDataPasswordResetTokenRepository;
 
 @Component
 public class JpaPasswordResetTokenRepositoryAdapter implements PasswordResetTokenRepository {
 
     private final SpringDataPasswordResetTokenRepository repository;
-    private final SpringDataUserCredentialRepository userRepository;
 
-    public JpaPasswordResetTokenRepositoryAdapter(
-            SpringDataPasswordResetTokenRepository repository,
-            SpringDataUserCredentialRepository userRepository) {
+    public JpaPasswordResetTokenRepositoryAdapter(SpringDataPasswordResetTokenRepository repository) {
         this.repository = repository;
-        this.userRepository = userRepository;
     }
 
     @Override
+    @Transactional
     public void save(PasswordResetToken token) {
-        String userId = userRepository.findByUsername(token.getUsername())
-                .map(UserAccountEntity::getId)
-                .orElseThrow(() -> new IllegalArgumentException("User not found: " + token.getUsername()));
-
-        PasswordResetTokenEntity entity = new PasswordResetTokenEntity(
-                token.getId(),
-                userId,
-                token.getOtpHash(),
-                token.getExpiresAt()
-        );
-        repository.save(entity);
+        repository.save(new PasswordResetTokenEntity(token.getId(), token.getUserId(), token.getOtpHash(),
+                token.getExpiresAt()));
     }
 
     @Override
-    public Optional<PasswordResetToken> findLatestActiveByUsername(String username) {
-        return userRepository.findByUsername(username)
-                .flatMap(user -> repository.findLatestActiveByUserId(user.getId(), Instant.now())
-                        .map(entity -> toDomain(entity, user.getUsername())));
+    @Transactional(readOnly = true)
+    public Optional<PasswordResetToken> findLatestActiveByUserId(String userId) {
+        return repository.findLatestActiveByUserId(userId, Instant.now())
+                .map(entity -> new PasswordResetToken(entity.getId(), entity.getUserId(), entity.getOtpHash(),
+                        entity.getExpiresAt(), entity.isUsed(), entity.getCreatedAt()));
     }
 
     @Override
@@ -54,16 +42,5 @@ public class JpaPasswordResetTokenRepositoryAdapter implements PasswordResetToke
             entity.setUsed(true);
             repository.save(entity);
         });
-    }
-
-    private PasswordResetToken toDomain(PasswordResetTokenEntity entity, String username) {
-        return new PasswordResetToken(
-                entity.getId(),
-                username,
-                entity.getOtpHash(),
-                entity.getExpiresAt(),
-                entity.isUsed(),
-                entity.getCreatedAt()
-        );
     }
 }

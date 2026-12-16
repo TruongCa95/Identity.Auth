@@ -9,8 +9,9 @@ import java.util.Optional;
 
 @Repository
 public interface SpringDataUserCredentialRepository extends JpaRepository<UserAccountEntity, String> {
-    Optional<UserAccountEntity> findByUsername(String username);
-    boolean existsByUsername(String username);
-    boolean existsByEmail(String email);
+    Optional<UserAccountEntity> findByTenantIdAndUsername(String tenantId, String username);
+    boolean existsByTenantIdAndUsername(String tenantId, String username);
+    /** Another account of the tenant (deleted ones included: the unique key covers them) already uses this e-mail. */
+    boolean existsByTenantIdAndEmailAndIdNot(String tenantId, String email, String id);
     List<UserAccountEntity> findByTenantIdAndIsDeletedFalse(String tenantId);
 }

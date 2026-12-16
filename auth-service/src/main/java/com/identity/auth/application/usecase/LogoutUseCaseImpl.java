@@ -1,8 +1,9 @@
 package com.identity.auth.application.usecase;
 
-import com.identity.auth.domain.model.RefreshToken;
+import com.identity.auth.domain.model.OpaqueToken;
 import com.identity.auth.domain.port.out.RefreshTokenRepository;
 
+/** Ends the session the refresh token belongs to (every token of its family). */
 public class LogoutUseCaseImpl implements LogoutUseCase {
 
     private final RefreshTokenRepository refreshTokenRepository;
@@ -12,12 +13,10 @@ public class LogoutUseCaseImpl implements LogoutUseCase {
     }
 
     @Override
-    public void logout(String refreshTokenValue) {
-        if (refreshTokenValue != null && !refreshTokenValue.isBlank()) {
-            refreshTokenRepository.findByToken(refreshTokenValue).ifPresent(token -> {
-                token.setStatus(RefreshToken.TokenStatus.REVOKED);
-                refreshTokenRepository.save(token);
-            });
+    public void logout(String refreshTokenSecret) {
+        if (refreshTokenSecret != null && !refreshTokenSecret.isBlank()) {
+            refreshTokenRepository.findByHash(OpaqueToken.hash(refreshTokenSecret))
+                    .ifPresent(token -> refreshTokenRepository.revokeFamily(token.getFamilyId()));
         }
     }
 }

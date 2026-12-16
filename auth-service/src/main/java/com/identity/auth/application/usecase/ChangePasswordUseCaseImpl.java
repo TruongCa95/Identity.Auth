@@ -11,35 +11,26 @@ public class ChangePasswordUseCaseImpl implements ChangePasswordUseCase {
     private final UserCredentialRepository userCredentialRepository;
     private final PasswordEncoderPort passwordEncoder;
 
-    public ChangePasswordUseCaseImpl(
-            UserCredentialRepository userCredentialRepository,
-            PasswordEncoderPort passwordEncoder) {
+    public ChangePasswordUseCaseImpl(UserCredentialRepository userCredentialRepository,
+                                     PasswordEncoderPort passwordEncoder) {
         this.userCredentialRepository = userCredentialRepository;
         this.passwordEncoder = passwordEncoder;
     }
 
     @Override
-    public ApiResponse<Void> changePassword(String currentUsername, String currentPassword, String newPassword) {
+    public ApiResponse<Void> changePassword(String userId, String currentPassword, String newPassword) {
         if (currentPassword == null || currentPassword.isBlank()) {
             throw new IllegalArgumentException("Current password is required");
         }
         if (newPassword == null || newPassword.isBlank()) {
             throw new IllegalArgumentException("New password is required");
         }
-
-        // Find user through domain port (respects enabled/locked filters)
-        UserAccount user = userCredentialRepository.findByUsername(currentUsername)
+        UserAccount user = userCredentialRepository.findActiveById(userId)
                 .orElseThrow(() -> new InvalidCredentialsException("User not found"));
-
-        // Verify current password
         if (!passwordEncoder.matches(currentPassword, user.getPasswordHash())) {
             throw new IllegalArgumentException("Incorrect current password");
         }
-
-        // Encode and update new password
-        String newPasswordHash = passwordEncoder.encode(newPassword);
-        userCredentialRepository.updatePassword(currentUsername, newPasswordHash);
-
+        userCredentialRepository.updatePassword(user.getId(), passwordEncoder.encode(newPassword));
         return ApiResponse.success("Password changed successfully");
     }
 }

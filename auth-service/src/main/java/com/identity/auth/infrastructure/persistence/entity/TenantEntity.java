@@ -31,6 +31,10 @@ public class TenantEntity {
     @Column(name = "description", length = 1000)
     private String description;
 
+    /** A platform tenant: set at startup from security.platform.tenant-ids, which stays the source of truth. */
+    @Column(name = "IsPlatform", nullable = false)
+    private boolean platform = false;
+
     @Column(name = "createdAt", nullable = false, updatable = false)
     private java.time.Instant createdAt = java.time.Instant.now();
 
@@ -111,5 +115,13 @@ public class TenantEntity {
 
     public boolean isActive() {
         return "ACTIVE".equalsIgnoreCase(status) && !isDeleted;
+    }
+
+    public boolean isPlatform() {
+        return platform;
+    }
+
+    public void setPlatform(boolean platform) {
+        this.platform = platform;
     }
 }

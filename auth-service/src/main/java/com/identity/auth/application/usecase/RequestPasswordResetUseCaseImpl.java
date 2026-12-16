@@ -1,5 +1,10 @@
 package com.identity.auth.application.usecase;
 
+import java.security.SecureRandom;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.Map;
+
 import com.identity.auth.application.dto.ApiResponse;
 import com.identity.auth.application.dto.ResetPasswordRequest;
 import com.identity.auth.domain.model.PasswordResetToken;
@@ -7,64 +12,56 @@ import com.identity.auth.domain.port.out.PasswordEncoderPort;
 import com.identity.auth.domain.port.out.PasswordResetTokenRepository;
 import com.identity.auth.domain.port.out.UserCredentialRepository;
 
-import java.security.SecureRandom;
-import java.time.Instant;
-import java.time.temporal.ChronoUnit;
-import java.util.Map;
-
+/**
+ * Starts a password reset. The answer is the same whether or not the account exists, so it cannot be used to find
+ * accounts. The one-time code must reach the user through a channel only they control (email); it is returned in
+ * the response only when {@code exposeOtp} is set, which is for local development and must never be on elsewhere.
+ */
 public class RequestPasswordResetUseCaseImpl implements RequestPasswordResetUseCase {
 
-    private static final int OTP_LENGTH = 6;
+    public static final String GENERIC_MESSAGE =
+            "If the account exists, a one-time code has been sent to its email address.";
     private static final int OTP_EXPIRY_MINUTES = 5;
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
     private final UserCredentialRepository userCredentialRepository;
     private final PasswordResetTokenRepository passwordResetTokenRepository;
     private final PasswordEncoderPort passwordEncoder;
+    private final boolean exposeOtp;
 
-    public RequestPasswordResetUseCaseImpl(
-            UserCredentialRepository userCredentialRepository,
-            PasswordResetTokenRepository passwordResetTokenRepository,
-            PasswordEncoderPort passwordEncoder) {
+    public RequestPasswordResetUseCaseImpl(UserCredentialRepository userCredentialRepository,
+                                           PasswordResetTokenRepository passwordResetTokenRepository,
+                                           PasswordEncoderPort passwordEncoder,
+                                           boolean exposeOtp) {
         this.userCredentialRepository = userCredentialRepository;
         this.passwordResetTokenRepository = passwordResetTokenRepository;
         this.passwordEncoder = passwordEncoder;
+        this.exposeOtp = exposeOtp;
     }
 
     @Override
     public ApiResponse<Map<String, String>> requestReset(ResetPasswordRequest request) {
-        if (request.getUsername() == null || request.getUsername().isBlank()) {
-            throw new IllegalArgumentException("Username is required");
-        }
-        if (request.getEmail() == null || request.getEmail().isBlank()) {
-            throw new IllegalArgumentException("Email is required");
+        if (isBlank(request.getTenantId()) || isBlank(request.getUsername()) || isBlank(request.getEmail())) {
+            throw new IllegalArgumentException("Tenant, username and email are required");
         }
 
-        // Verify username + email combination exists
-        if (!userCredentialRepository.existsByUsernameAndEmail(request.getUsername(), request.getEmail())) {
-            throw new IllegalArgumentException("Username or email is incorrect");
+        var user = userCredentialRepository.findActiveByTenantAndUsername(request.getTenantId(), request.getUsername())
+                .filter(u -> u.getEmail() != null && u.getEmail().equalsIgnoreCase(request.getEmail().trim()));
+        if (user.isEmpty()) {
+            return ApiResponse.success(GENERIC_MESSAGE, Map.of());
         }
 
-        // Generate 6-digit OTP
-        String otp = generateOtp();
-
-        // Hash OTP before storing
-        String otpHash = passwordEncoder.encode(otp);
-
-        // Create and save password reset token (expires in 5 minutes)
+        String otp = String.valueOf(SECURE_RANDOM.nextInt(900_000) + 100_000);
         Instant expiresAt = Instant.now().plus(OTP_EXPIRY_MINUTES, ChronoUnit.MINUTES);
-        PasswordResetToken token = new PasswordResetToken(request.getUsername(), otpHash, expiresAt);
-        passwordResetTokenRepository.save(token);
+        passwordResetTokenRepository.save(new PasswordResetToken(user.get().getId(), passwordEncoder.encode(otp), expiresAt));
 
-        // DEV MODE: Return OTP in response (production should send via email)
-        return ApiResponse.success(
-                "OTP has been generated. In production, this will be sent to your email.",
-                Map.of("otp", otp, "expiresInMinutes", String.valueOf(OTP_EXPIRY_MINUTES))
-        );
+        // TODO(ops): deliver the code by email; until then a reset cannot be completed outside development.
+        return exposeOtp
+                ? ApiResponse.success(GENERIC_MESSAGE, Map.of("otp", otp, "expiresInMinutes", String.valueOf(OTP_EXPIRY_MINUTES)))
+                : ApiResponse.success(GENERIC_MESSAGE, Map.of());
     }
 
-    private String generateOtp() {
-        int otp = SECURE_RANDOM.nextInt(900_000) + 100_000; // 100000 - 999999
-        return String.valueOf(otp);
+    private static boolean isBlank(String value) {
+        return value == null || value.isBlank();
     }
 }

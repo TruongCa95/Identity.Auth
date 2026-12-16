@@ -1,16 +1,22 @@
 package com.identity.auth.application.usecase;
 
+import java.time.Instant;
+
 import com.identity.auth.application.dto.AuthenticationResult;
 import com.identity.auth.domain.exception.InvalidCredentialsException;
+import com.identity.auth.domain.model.OpaqueToken;
 import com.identity.auth.domain.model.RefreshToken;
 import com.identity.auth.domain.model.UserAccount;
 import com.identity.auth.domain.port.out.RefreshTokenRepository;
 import com.identity.auth.domain.port.out.TokenGenerator;
+import com.identity.auth.domain.port.out.TokenGenerator.IssuedAccessToken;
 import com.identity.auth.domain.port.out.UserCredentialRepository;
 
-import java.time.Instant;
-import java.time.temporal.ChronoUnit;
-
+/**
+ * Refresh-token rotation with reuse detection. The presented token is revoked atomically and replaced; a token that
+ * is already revoked (a copy being replayed, or a concurrent use) revokes the whole session. The session also ends
+ * when the user or its tenant is no longer active. Every failure is the same 401.
+ */
 public class RefreshTokenUseCaseImpl implements RefreshTokenUseCase {
 
     private final RefreshTokenRepository refreshTokenRepository;
@@ -18,57 +24,54 @@ public class RefreshTokenUseCaseImpl implements RefreshTokenUseCase {
     private final TokenGenerator tokenGenerator;
 
     public RefreshTokenUseCaseImpl(RefreshTokenRepository refreshTokenRepository,
-                                  UserCredentialRepository userCredentialRepository,
-                                  TokenGenerator tokenGenerator) {
+                                   UserCredentialRepository userCredentialRepository,
+                                   TokenGenerator tokenGenerator) {
         this.refreshTokenRepository = refreshTokenRepository;
         this.userCredentialRepository = userCredentialRepository;
         this.tokenGenerator = tokenGenerator;
     }
 
     @Override
-    public AuthenticationResult refresh(String refreshTokenValue) {
-        if (refreshTokenValue == null || refreshTokenValue.isBlank()) {
+    public AuthenticationResult refresh(String refreshTokenSecret, String requestedAudience) {
+        String audience = requestedAudience == null || requestedAudience.isBlank()
+                ? tokenGenerator.defaultAudience() : requestedAudience;
+        if (!tokenGenerator.isUserAudience(audience)) {
+            throw new IllegalArgumentException("Unsupported audience");
+        }
+        if (refreshTokenSecret == null || refreshTokenSecret.isBlank()) {
             throw new InvalidCredentialsException("Refresh token is missing");
         }
 
-        RefreshToken existingToken = refreshTokenRepository.findByToken(refreshTokenValue)
+        RefreshToken current = refreshTokenRepository.findByHash(OpaqueToken.hash(refreshTokenSecret))
                 .orElseThrow(() -> new InvalidCredentialsException("Invalid refresh token"));
 
-        // Reuse detection: If token was already USED or REVOKED, revoke the entire token family!
-        if (existingToken.getStatus() == RefreshToken.TokenStatus.USED ||
-            existingToken.getStatus() == RefreshToken.TokenStatus.REVOKED) {
-            refreshTokenRepository.revokeFamily(existingToken.getFamilyId());
-            throw new InvalidCredentialsException("Refresh token reuse detected. Session invalidated.");
+        if (current.isRevoked()) {
+            refreshTokenRepository.revokeFamily(current.getFamilyId());
+            throw new InvalidCredentialsException("Invalid refresh token");
         }
-
-        if (existingToken.isExpired()) {
-            existingToken.setStatus(RefreshToken.TokenStatus.REVOKED);
-            refreshTokenRepository.save(existingToken);
+        if (current.isExpired()) {
+            refreshTokenRepository.revokeFamily(current.getFamilyId());
             throw new InvalidCredentialsException("Refresh token expired");
         }
 
-        // Mark old token as USED
-        existingToken.setStatus(RefreshToken.TokenStatus.USED);
-        refreshTokenRepository.save(existingToken);
+        UserAccount user = userCredentialRepository.findActiveById(current.getUserId())
+                .filter(u -> u.getTenantId().equals(current.getTenantId()))
+                .orElse(null);
+        if (user == null) {
+            refreshTokenRepository.revokeFamily(current.getFamilyId());
+            throw new InvalidCredentialsException("Invalid refresh token");
+        }
 
-        // Issue rotated Refresh Token with same familyId
-        Instant newExpiry = Instant.now().plus(7, ChronoUnit.DAYS);
-        RefreshToken rotatedToken = new RefreshToken(
-                java.util.UUID.randomUUID().toString(),
-                existingToken.getUsername(),
-                existingToken.getTenantId(),
-                existingToken.getFamilyId(),
-                newExpiry,
-                RefreshToken.TokenStatus.ACTIVE
-        );
-        refreshTokenRepository.save(rotatedToken);
+        RefreshToken.Issued next = RefreshToken.issueInFamily(user.getId(), user.getTenantId(), current.getFamilyId(),
+                Instant.now().plus(LoginUseCaseImpl.REFRESH_TOKEN_LIFETIME));
+        if (!refreshTokenRepository.revokeIfActive(current.getId(), next.hash())) {
+            // Someone else used this token at the same moment: treat it as reuse.
+            refreshTokenRepository.revokeFamily(current.getFamilyId());
+            throw new InvalidCredentialsException("Invalid refresh token");
+        }
+        refreshTokenRepository.save(next.token(), next.hash());
 
-        // Fetch UserAccount and generate new JWT Access Token
-        UserAccount user = userCredentialRepository.findByUsername(existingToken.getUsername())
-                .orElseThrow(() -> new InvalidCredentialsException("User not found"));
-
-        String newAccessToken = tokenGenerator.generateAccessToken(user);
-
-        return new AuthenticationResult(newAccessToken, "Bearer", 900, rotatedToken);
+        IssuedAccessToken accessToken = tokenGenerator.generateAccessToken(user, audience, current.getFamilyId());
+        return new AuthenticationResult(accessToken, next.secret(), next.token().getExpiresAt());
     }
 }

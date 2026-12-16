@@ -35,6 +35,13 @@ public class RoleEntity {
     @Column(name = "IsDeleted", nullable = false)
     private boolean isDeleted = false;
 
+    /**
+     * A system role (the tenant's ADMIN): holds every active tenant-scope permission by definition, and can be
+     * neither edited nor deleted.
+     */
+    @Column(name = "IsSystem", nullable = false)
+    private boolean system = false;
+
     @ManyToMany(fetch = FetchType.EAGER)
     @JoinTable(name = "RolePermissions", joinColumns = @JoinColumn(name = "RoleId"), inverseJoinColumns = @JoinColumn(name = "PermissionId"))
     private Set<PermissionEntity> permissions = new HashSet<>();
@@ -96,6 +103,14 @@ public class RoleEntity {
 
     public void setDescription(String description) {
         this.description = description;
+    }
+
+    public boolean isSystem() {
+        return system;
+    }
+
+    public void setSystem(boolean system) {
+        this.system = system;
     }
 
     public Set<PermissionEntity> getPermissions() {

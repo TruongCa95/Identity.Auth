@@ -1,0 +1,423 @@
+{
+  "source": "Core.Platform",
+  "modules": [
+    {
+      "code": "CLASSROOM",
+      "name": "Classrooms"
+    },
+    {
+      "code": "NOTIFICATION",
+      "name": "Notifications and announcements"
+    },
+    {
+      "code": "PAYROLL",
+      "name": "Payroll (salaries, KPI, tax, payments and revenue)"
+    },
+    {
+      "code": "STUDENT",
+      "name": "Students"
+    },
+    {
+      "code": "TIMESHEET",
+      "name": "Timesheets"
+    }
+  ],
+  "permissions": [
+    {
+      "code": "CLASSROOM.ACCESS",
+      "module": "CLASSROOM",
+      "kind": "ACCESS",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": false,
+      "description": "Open the Classroom module."
+    },
+    {
+      "code": "CLASSROOM.CREATE",
+      "module": "CLASSROOM",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": false,
+      "description": "Create a classroom."
+    },
+    {
+      "code": "CLASSROOM.DELETE",
+      "module": "CLASSROOM",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": false,
+      "description": "Delete a classroom."
+    },
+    {
+      "code": "CLASSROOM.UPDATE",
+      "module": "CLASSROOM",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": false,
+      "description": "Edit a classroom."
+    },
+    {
+      "code": "CLASSROOM.VIEW",
+      "module": "CLASSROOM",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": false,
+      "description": "List classrooms and view one classroom."
+    },
+    {
+      "code": "NOTIFICATION.ACCESS",
+      "module": "NOTIFICATION",
+      "kind": "ACCESS",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": false,
+      "description": "Open the Notification module."
+    },
+    {
+      "code": "NOTIFICATION.ANNOUNCEMENT_RECALL",
+      "module": "NOTIFICATION",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": false,
+      "description": "Recall a sent announcement."
+    },
+    {
+      "code": "NOTIFICATION.ANNOUNCEMENT_SEND",
+      "module": "NOTIFICATION",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": false,
+      "description": "Send an announcement."
+    },
+    {
+      "code": "NOTIFICATION.ANNOUNCEMENT_VIEW",
+      "module": "NOTIFICATION",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": false,
+      "description": "View the announcement history and audience options."
+    },
+    {
+      "code": "PAYROLL.ACCESS",
+      "module": "PAYROLL",
+      "kind": "ACCESS",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": false,
+      "description": "Open the Payroll module."
+    },
+    {
+      "code": "PAYROLL.KPI_CONFIG_MANAGE",
+      "module": "PAYROLL",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": true,
+      "description": "Edit or delete KPI criteria and scales."
+    },
+    {
+      "code": "PAYROLL.KPI_CONFIG_VIEW",
+      "module": "PAYROLL",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": false,
+      "description": "View KPI criteria and scales."
+    },
+    {
+      "code": "PAYROLL.KPI_MANAGE",
+      "module": "PAYROLL",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": true,
+      "description": "Set or delete a teacher's monthly KPI."
+    },
+    {
+      "code": "PAYROLL.KPI_VIEW",
+      "module": "PAYROLL",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": false,
+      "description": "View teachers' monthly KPI."
+    },
+    {
+      "code": "PAYROLL.PAYMENT_APPROVE",
+      "module": "PAYROLL",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": true,
+      "description": "Approve a finalized teacher month for payment (freezing its amounts), or withdraw an approval not yet paid."
+    },
+    {
+      "code": "PAYROLL.PAYMENT_MARK_PAID",
+      "module": "PAYROLL",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": true,
+      "description": "Mark approved pay as paid out, or undo that mark."
+    },
+    {
+      "code": "PAYROLL.PAYMENT_VIEW",
+      "module": "PAYROLL",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": false,
+      "description": "View the monthly payroll report of every teacher and its payment status."
+    },
+    {
+      "code": "PAYROLL.REVENUE_MANAGE",
+      "module": "PAYROLL",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": true,
+      "description": "Enter, edit or delete revenue figures."
+    },
+    {
+      "code": "PAYROLL.REVENUE_VIEW",
+      "module": "PAYROLL",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": false,
+      "description": "View the revenue report: revenue entered by month and class against payroll cost."
+    },
+    {
+      "code": "PAYROLL.SALARY_RATE_MANAGE",
+      "module": "PAYROLL",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": true,
+      "description": "Create, edit or delete salary rates."
+    },
+    {
+      "code": "PAYROLL.SALARY_RATE_VIEW",
+      "module": "PAYROLL",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": false,
+      "description": "View salary rates."
+    },
+    {
+      "code": "PAYROLL.TAX_MANAGE",
+      "module": "PAYROLL",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": true,
+      "description": "Create, edit or delete tax contract types and their rules."
+    },
+    {
+      "code": "PAYROLL.TAX_PROFILE_MANAGE",
+      "module": "PAYROLL",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": true,
+      "description": "Assign a teacher's contract type and dependants."
+    },
+    {
+      "code": "PAYROLL.TAX_VIEW",
+      "module": "PAYROLL",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": false,
+      "description": "View tax contract types, their rules and teachers' tax profiles."
+    },
+    {
+      "code": "STUDENT.ACCESS",
+      "module": "STUDENT",
+      "kind": "ACCESS",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": false,
+      "description": "Open the Student module."
+    },
+    {
+      "code": "STUDENT.CREATE",
+      "module": "STUDENT",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": false,
+      "description": "Create a student."
+    },
+    {
+      "code": "STUDENT.DELETE",
+      "module": "STUDENT",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": false,
+      "description": "Delete a student."
+    },
+    {
+      "code": "STUDENT.UPDATE",
+      "module": "STUDENT",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": false,
+      "description": "Edit a student."
+    },
+    {
+      "code": "STUDENT.VIEW",
+      "module": "STUDENT",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": false,
+      "description": "List students."
+    },
+    {
+      "code": "TIMESHEET.ACCESS",
+      "module": "TIMESHEET",
+      "kind": "ACCESS",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": false,
+      "description": "Open the Timesheet module."
+    },
+    {
+      "code": "TIMESHEET.CLOSING_VIEW",
+      "module": "TIMESHEET",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": false,
+      "description": "View a month's lock status and one's own submission state."
+    },
+    {
+      "code": "TIMESHEET.CREATE",
+      "module": "TIMESHEET",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": false,
+      "description": "Record a timesheet."
+    },
+    {
+      "code": "TIMESHEET.DELETE",
+      "module": "TIMESHEET",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": false,
+      "description": "Delete a timesheet."
+    },
+    {
+      "code": "TIMESHEET.FINALIZE",
+      "module": "TIMESHEET",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": true,
+      "description": "Finalize a teacher's month."
+    },
+    {
+      "code": "TIMESHEET.LOCKED_EDIT",
+      "module": "TIMESHEET",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": false,
+      "description": "Edit timesheets of a locked or submitted month."
+    },
+    {
+      "code": "TIMESHEET.PERIOD_LOCK",
+      "module": "TIMESHEET",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": true,
+      "description": "Lock or unlock a month for editing."
+    },
+    {
+      "code": "TIMESHEET.REOPEN",
+      "module": "TIMESHEET",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": true,
+      "description": "Reopen a teacher's finalized month."
+    },
+    {
+      "code": "TIMESHEET.SCHEDULE_MANAGE",
+      "module": "TIMESHEET",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": false,
+      "description": "Create, clone, edit and delete teaching schedules."
+    },
+    {
+      "code": "TIMESHEET.SCHEDULE_VIEW",
+      "module": "TIMESHEET",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": false,
+      "description": "View teaching schedules."
+    },
+    {
+      "code": "TIMESHEET.SUBMISSION_VIEW",
+      "module": "TIMESHEET",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": false,
+      "description": "View every teacher's submission state for a month."
+    },
+    {
+      "code": "TIMESHEET.SUBMIT",
+      "module": "TIMESHEET",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": false,
+      "description": "Submit one's own month for review."
+    },
+    {
+      "code": "TIMESHEET.UPDATE",
+      "module": "TIMESHEET",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": false,
+      "description": "Edit a timesheet."
+    },
+    {
+      "code": "TIMESHEET.VIEW",
+      "module": "TIMESHEET",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": false,
+      "description": "List timesheets."
+    },
+    {
+      "code": "TIMESHEET.VIEW_ALL",
+      "module": "TIMESHEET",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": false,
+      "description": "View every teacher's timesheets and year report; without it only one's own."
+    }
+  ]
+}

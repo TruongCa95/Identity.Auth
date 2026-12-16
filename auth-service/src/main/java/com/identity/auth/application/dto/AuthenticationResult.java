@@ -1,33 +1,42 @@
 package com.identity.auth.application.dto;
 
-import com.identity.auth.domain.model.RefreshToken;
+import java.time.Instant;
 
+import com.identity.auth.domain.port.out.TokenGenerator.IssuedAccessToken;
+
+/** An access token for the response body and the refresh-token secret for the HttpOnly cookie. */
 public class AuthenticationResult {
-    private final String accessToken;
-    private final String tokenType;
-    private final long expiresIn;
-    private final RefreshToken refreshToken;
+    private final IssuedAccessToken accessToken;
+    private final String refreshTokenSecret;
+    private final Instant refreshTokenExpiresAt;
 
-    public AuthenticationResult(String accessToken, String tokenType, long expiresIn, RefreshToken refreshToken) {
+    public AuthenticationResult(IssuedAccessToken accessToken, String refreshTokenSecret, Instant refreshTokenExpiresAt) {
         this.accessToken = accessToken;
-        this.tokenType = tokenType;
-        this.expiresIn = expiresIn;
-        this.refreshToken = refreshToken;
+        this.refreshTokenSecret = refreshTokenSecret;
+        this.refreshTokenExpiresAt = refreshTokenExpiresAt;
     }
 
     public String getAccessToken() {
-        return accessToken;
+        return accessToken.value();
+    }
+
+    public String getAudience() {
+        return accessToken.audience();
     }
 
     public String getTokenType() {
-        return tokenType;
+        return "Bearer";
     }
 
     public long getExpiresIn() {
-        return expiresIn;
+        return accessToken.expiresInSeconds();
     }
 
-    public RefreshToken getRefreshToken() {
-        return refreshToken;
+    public String getRefreshTokenSecret() {
+        return refreshTokenSecret;
+    }
+
+    public Instant getRefreshTokenExpiresAt() {
+        return refreshTokenExpiresAt;
     }
 }

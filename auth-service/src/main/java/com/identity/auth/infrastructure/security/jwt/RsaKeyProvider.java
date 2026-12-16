@@ -19,10 +19,13 @@ import java.security.interfaces.RSAPublicKey;
 import java.security.spec.InvalidKeySpecException;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.X509EncodedKeySpec;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Component
 public class RsaKeyProvider {
@@ -36,8 +39,19 @@ public class RsaKeyProvider {
     private final String keyId;
     private final RSAPrivateKey privateKey;
     private final RSAPublicKey publicKey;
+    private final Set<String> compromisedKeyIds;
 
-    public RsaKeyProvider(@Value("${jwt.rsa.key-dir:./keys}") String keyDir) {
+    /**
+     * @param keyDir            directory holding private.pem, public.pem and kid.txt
+     * @param compromisedKids   key ids that must never be trusted again (emergency rotation); comma separated
+     * @param allowGenerate     whether a missing key may be generated. Only for local development: in any other
+     *                          environment a missing key is a deployment error, not something to paper over.
+     */
+    public RsaKeyProvider(@Value("${jwt.rsa.key-dir:./keys}") String keyDir,
+                          @Value("${jwt.rsa.compromised-kids:}") String compromisedKids,
+                          @Value("${jwt.rsa.allow-generate:false}") boolean allowGenerate) {
+        this.compromisedKeyIds = parseKeyIds(compromisedKids);
+
         Path keyDirPath = Paths.get(keyDir);
         Path privateKeyPath = keyDirPath.resolve(PRIVATE_KEY_FILE);
         Path publicKeyPath = keyDirPath.resolve(PUBLIC_KEY_FILE);
@@ -51,9 +65,12 @@ public class RsaKeyProvider {
                 this.publicKey = loadPublicKey(publicKeyPath);
                 this.keyId = Files.readString(keyIdPath).trim();
                 log.info("RSA keys loaded successfully. Key ID: {}", this.keyId);
+            } else if (!allowGenerate) {
+                throw new IllegalStateException("RSA signing key not found in " + keyDirPath.toAbsolutePath()
+                        + " and jwt.rsa.allow-generate is false. Provision the key before starting the service.");
             } else {
-                // Generate new keys and save to files
-                log.info("RSA key files not found. Generating new key pair in: {}", keyDirPath.toAbsolutePath());
+                // Generate new keys and save to files (local development only)
+                log.warn("RSA key files not found. Generating new key pair in: {}", keyDirPath.toAbsolutePath());
                 Files.createDirectories(keyDirPath);
 
                 KeyPairGenerator keyPairGenerator = KeyPairGenerator.getInstance("RSA");
@@ -73,10 +90,34 @@ public class RsaKeyProvider {
         } catch (NoSuchAlgorithmException | IOException | InvalidKeySpecException e) {
             throw new IllegalStateException("Failed to initialize RSA key pair", e);
         }
+
+        if (this.keyId.isBlank()) {
+            throw new IllegalStateException("RSA key id (kid.txt) is empty.");
+        }
+        if (compromisedKeyIds.contains(this.keyId)) {
+            // Never sign with, or trust, a key that is known to be exposed - even if its files are restored.
+            throw new IllegalStateException("The configured RSA signing key (kid " + this.keyId
+                    + ") is listed in jwt.rsa.compromised-kids. Provision a new key with a new key id.");
+        }
     }
 
     public String getKeyId() {
         return keyId;
+    }
+
+    /** True when the key id belongs to a key that has been retired because it was exposed. */
+    public boolean isCompromised(String kid) {
+        return kid != null && compromisedKeyIds.contains(kid.trim());
+    }
+
+    private static Set<String> parseKeyIds(String value) {
+        if (value == null || value.isBlank()) {
+            return Set.of();
+        }
+        return Arrays.stream(value.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     public RSAPrivateKey getPrivateKey() {

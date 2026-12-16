@@ -1,36 +1,27 @@
 package com.identity.auth.domain.model;
 
-import java.util.Collections;
-import java.util.HashSet;
-import java.util.Set;
-
+/**
+ * A user account. Accounts belong to exactly one tenant (D4); {@code id} is unique across all tenants and is the
+ * access token's {@code sub}. The username is unique only within the tenant and is for display. What the user may
+ * do is never part of the account or its tokens: it is read from the permission matrix on every decision.
+ */
 public class UserAccount {
+    private final String id;
     private final String username;
     private final String passwordHash;
-    private final String role;
     private final String email;
     private final String tenantId;
-    private final Set<String> permissions;
 
-    public UserAccount(String username, String passwordHash, String role) {
-        this(username, passwordHash, role, null, null, Collections.emptySet());
-    }
-
-    public UserAccount(String username, String passwordHash, String role, String email) {
-        this(username, passwordHash, role, email, null, Collections.emptySet());
-    }
-
-    public UserAccount(String username, String passwordHash, String role, String email, String tenantId) {
-        this(username, passwordHash, role, email, tenantId, Collections.emptySet());
-    }
-
-    public UserAccount(String username, String passwordHash, String role, String email, String tenantId, Set<String> permissions) {
+    public UserAccount(String id, String username, String passwordHash, String email, String tenantId) {
+        this.id = id;
         this.username = username;
         this.passwordHash = passwordHash;
-        this.role = role;
         this.email = email;
         this.tenantId = tenantId;
-        this.permissions = permissions != null ? new HashSet<>(permissions) : Collections.emptySet();
+    }
+
+    public String getId() {
+        return id;
     }
 
     public String getUsername() {
@@ -41,19 +32,11 @@ public class UserAccount {
         return passwordHash;
     }
 
-    public String getRole() {
-        return role;
-    }
-
     public String getEmail() {
         return email;
     }
 
     public String getTenantId() {
         return tenantId;
-    }
-
-    public Set<String> getPermissions() {
-        return Collections.unmodifiableSet(permissions);
     }
 }

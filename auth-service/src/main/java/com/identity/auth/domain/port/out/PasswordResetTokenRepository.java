@@ -1,11 +1,13 @@
 package com.identity.auth.domain.port.out;
 
-import com.identity.auth.domain.model.PasswordResetToken;
-
 import java.util.Optional;
+
+import com.identity.auth.domain.model.PasswordResetToken;
 
 public interface PasswordResetTokenRepository {
     void save(PasswordResetToken token);
-    Optional<PasswordResetToken> findLatestActiveByUsername(String username);
+
+    Optional<PasswordResetToken> findLatestActiveByUserId(String userId);
+
     void markAsUsed(String id);
 }

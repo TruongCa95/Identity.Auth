@@ -1,6 +1,7 @@
 package com.identity.auth.application.dto;
 
 public class ConfirmResetPasswordRequest {
+    private String tenantId;
     private String username;
     private String otp;
     private String newPassword;
@@ -8,10 +9,19 @@ public class ConfirmResetPasswordRequest {
     public ConfirmResetPasswordRequest() {
     }
 
-    public ConfirmResetPasswordRequest(String username, String otp, String newPassword) {
+    public ConfirmResetPasswordRequest(String tenantId, String username, String otp, String newPassword) {
+        this.tenantId = tenantId;
         this.username = username;
         this.otp = otp;
         this.newPassword = newPassword;
+    }
+
+    public String getTenantId() {
+        return tenantId;
+    }
+
+    public void setTenantId(String tenantId) {
+        this.tenantId = tenantId;
     }
 
     public String getUsername() {

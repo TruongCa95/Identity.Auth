@@ -1,0 +1,34 @@
+# Test profile: self-contained (in-memory H2, a throwaway signing key). Never points at a real database or key.
+spring:
+  datasource:
+    url: jdbc:h2:mem:authtest;MODE=MySQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    driverClassName: org.h2.Driver
+    username: sa
+    password: ""
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    show-sql: false
+  # The H2 schema comes from the entities; Flyway is tested against real MySQL (FlywayBaselineIT).
+  flyway:
+    enabled: false
+
+jwt:
+  rsa:
+    key-dir: target/test-keys
+    allow-generate: true
+    compromised-kids: test-compromised-kid
+
+security:
+  platform:
+    tenant-ids: platform-tenant
+  # High per-IP limits so the suite never trips them; account-failure limits stay realistic.
+  rate-limit:
+    login-per-ip: 10000/60
+    login-failures-per-account: 5/60
+    token-per-ip: 10000/60
+    reset-per-ip: 10000/60
+    reset-failures-per-account: 5/300
+
+cors:
+  allowed-origin-patterns: http://localhost:3000

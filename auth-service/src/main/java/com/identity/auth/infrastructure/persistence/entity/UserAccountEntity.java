@@ -10,10 +10,11 @@ import jakarta.persistence.ManyToMany;
 import jakarta.persistence.Table;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
 
+import java.time.Instant;
 import java.util.HashSet;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 @Entity
 @Table(name = "Users")
@@ -47,6 +48,15 @@ public class UserAccountEntity {
 
     @Column(name = "Address", length = 255)
     private String address;
+
+    /** Generated name of the avatar file in the avatar directory; never sent to clients. */
+    @JsonIgnore
+    @Column(name = "AvatarFileName", length = 100)
+    private String avatarFileName;
+
+    @JsonIgnore
+    @Column(name = "AvatarUpdatedAt")
+    private Instant avatarUpdatedAt;
 
     @Column(name = "IsEnabled", nullable = false)
     private boolean isEnabled = true;
@@ -151,6 +161,22 @@ public class UserAccountEntity {
         this.address = address;
     }
 
+    public String getAvatarFileName() {
+        return avatarFileName;
+    }
+
+    /** Sets the avatar, or removes it when the file name is null. */
+    public void setAvatar(String fileName, Instant updatedAt) {
+        this.avatarFileName = fileName;
+        this.avatarUpdatedAt = fileName == null ? null : updatedAt;
+    }
+
+    /** What clients see instead of the file name: a cache-busting version, null when the user has no avatar. */
+    @JsonProperty("avatarVersion")
+    public Long avatarVersion() {
+        return avatarFileName == null || avatarUpdatedAt == null ? null : avatarUpdatedAt.toEpochMilli();
+    }
+
     public boolean isEnabled() {
         return isEnabled;
     }
@@ -181,20 +207,5 @@ public class UserAccountEntity {
 
     public void setRoles(Set<RoleEntity> roles) {
         this.roles = roles;
-    }
-
-    public Set<String> getAggregatePermissions() {
-        if (roles == null) return Set.of();
-        return roles.stream()
-                .filter(r -> !r.isDeleted())
-                .flatMap(r -> r.getPermissions().stream())
-                .filter(p -> !p.isDeleted())
-                .map(p -> p.getCode())
-                .collect(Collectors.toSet());
-    }
-
-    public String getPrimaryRoleCode() {
-        if (roles == null || roles.isEmpty()) return "USER";
-        return roles.iterator().next().getCode();
     }
 }

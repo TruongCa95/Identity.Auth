@@ -1,19 +1,18 @@
 package com.identity.auth.domain.port.out;
 
-import com.identity.auth.domain.model.UserAccount;
-
 import java.util.Optional;
 
+import com.identity.auth.domain.model.UserAccount;
+
+/**
+ * User lookups. Every lookup is scoped: by tenant and username, or by the globally unique id. "Active" means the
+ * user is not deleted, disabled or locked, and its tenant exists, is ACTIVE and is not deleted.
+ */
 public interface UserCredentialRepository {
-    Optional<UserAccount> findByUsername(String username);
 
-    boolean existsByUsername(String username);
+    Optional<UserAccount> findActiveByTenantAndUsername(String tenantId, String username);
 
-    boolean existsByEmail(String email);
+    Optional<UserAccount> findActiveById(String userId);
 
-    boolean existsByUsernameAndEmail(String username, String email);
-
-    void save(UserAccount userAccount);
-
-    void updatePassword(String username, String newPasswordHash);
+    void updatePassword(String userId, String newPasswordHash);
 }

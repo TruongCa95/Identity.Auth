@@ -1,82 +1,62 @@
 package com.identity.auth.infrastructure.persistence.adapter;
 
+import java.util.Optional;
+
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
 import com.identity.auth.domain.model.UserAccount;
 import com.identity.auth.domain.port.out.UserCredentialRepository;
 import com.identity.auth.infrastructure.persistence.entity.UserAccountEntity;
+import com.identity.auth.infrastructure.persistence.repository.SpringDataTenantRepository;
 import com.identity.auth.infrastructure.persistence.repository.SpringDataUserCredentialRepository;
-import org.springframework.stereotype.Component;
-
-import java.util.Optional;
-import java.util.UUID;
 
 @Component
 public class JpaUserCredentialRepositoryAdapter implements UserCredentialRepository {
 
     private final SpringDataUserCredentialRepository repository;
+    private final SpringDataTenantRepository tenantRepository;
 
-    public JpaUserCredentialRepositoryAdapter(SpringDataUserCredentialRepository repository) {
+    public JpaUserCredentialRepositoryAdapter(SpringDataUserCredentialRepository repository,
+                                              SpringDataTenantRepository tenantRepository) {
         this.repository = repository;
+        this.tenantRepository = tenantRepository;
     }
 
     @Override
-    public Optional<UserAccount> findByUsername(String username) {
-        return repository.findByUsername(username)
-                .filter(u -> !u.isDeleted() && u.isEnabled() && !u.isLocked())
-                .map(this::toDomain);
+    @Transactional(readOnly = true)
+    public Optional<UserAccount> findActiveByTenantAndUsername(String tenantId, String username) {
+        if (tenantId == null || tenantId.isBlank() || username == null || username.isBlank()) {
+            return Optional.empty();
+        }
+        return repository.findByTenantIdAndUsername(tenantId, username).filter(this::isActive).map(this::toDomain);
     }
 
     @Override
-    public boolean existsByUsername(String username) {
-        return repository.existsByUsername(username);
+    @Transactional(readOnly = true)
+    public Optional<UserAccount> findActiveById(String userId) {
+        if (userId == null || userId.isBlank()) {
+            return Optional.empty();
+        }
+        return repository.findById(userId).filter(this::isActive).map(this::toDomain);
     }
 
     @Override
-    public boolean existsByEmail(String email) {
-        return repository.existsByEmail(email);
-    }
-
-    @Override
-    public void save(UserAccount userAccount) {
-        repository.save(toEntity(userAccount));
-    }
-
-    @Override
-    public boolean existsByUsernameAndEmail(String username, String email) {
-        return repository.findByUsername(username)
-                .filter(u -> !u.isDeleted())
-                .filter(u -> email != null && email.equalsIgnoreCase(u.getEmail()))
-                .isPresent();
-    }
-
-    @Override
-    public void updatePassword(String username, String newPasswordHash) {
-        UserAccountEntity user = repository.findByUsername(username)
-                .orElseThrow(() -> new IllegalArgumentException("User not found: " + username));
+    @Transactional
+    public void updatePassword(String userId, String newPasswordHash) {
+        UserAccountEntity user = repository.findById(userId)
+                .orElseThrow(() -> new IllegalArgumentException("User not found"));
         user.setPasswordHash(newPasswordHash);
         repository.save(user);
     }
 
-    private UserAccount toDomain(UserAccountEntity entity) {
-        return new UserAccount(
-                entity.getUsername(),
-                entity.getPasswordHash(),
-                entity.getPrimaryRoleCode(),
-                entity.getEmail(),
-                entity.getTenantId(),
-                entity.getAggregatePermissions()
-        );
+    private boolean isActive(UserAccountEntity user) {
+        return !user.isDeleted() && user.isEnabled() && !user.isLocked()
+                && tenantRepository.findById(user.getTenantId()).map(t -> t.isActive()).orElse(false);
     }
 
-    private UserAccountEntity toEntity(UserAccount domain) {
-        if (domain.getTenantId() == null || domain.getTenantId().isBlank()) {
-            throw new IllegalArgumentException("Tenant ID is required");
-        }
-        return new UserAccountEntity(
-                UUID.randomUUID().toString(),
-                domain.getTenantId(),
-                domain.getUsername(),
-                domain.getEmail() != null ? domain.getEmail() : domain.getUsername() + "@domain.com",
-                domain.getPasswordHash()
-        );
+    private UserAccount toDomain(UserAccountEntity entity) {
+        return new UserAccount(entity.getId(), entity.getUsername(), entity.getPasswordHash(), entity.getEmail(),
+                entity.getTenantId());
     }
 }

@@ -1,14 +1,14 @@
 package com.identity.auth.interfaces.rest;
 
 import com.identity.auth.application.dto.ApiResponse;
-import com.identity.auth.infrastructure.persistence.entity.PermissionEntity;
 import com.identity.auth.infrastructure.persistence.entity.RoleEntity;
 import com.identity.auth.infrastructure.persistence.entity.TenantEntity;
 import com.identity.auth.infrastructure.persistence.entity.UserAccountEntity;
-import com.identity.auth.infrastructure.persistence.repository.SpringDataPermissionRepository;
 import com.identity.auth.infrastructure.persistence.repository.SpringDataRoleRepository;
 import com.identity.auth.infrastructure.persistence.repository.SpringDataTenantRepository;
 import com.identity.auth.infrastructure.persistence.repository.SpringDataUserCredentialRepository;
+import com.identity.auth.infrastructure.security.authz.PolicyVersionService;
+import com.identity.auth.infrastructure.security.authz.RoleAdministrationService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -20,27 +20,38 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.*;
 
+/**
+ * Platform administration across tenants. Every endpoint requires an active SYSTEM_ADMIN of a configured platform
+ * tenant ({@code security.platform.tenant-ids}), checked in the database on each call; the role claim in the
+ * token is not trusted.
+ * <p>
+ * Phase 2: tenant status, users and their status change the tenant's policy version in the same transaction. A new
+ * tenant's ADMIN role starts with no permissions; grants come only from the signed mapping or an administrator.
+ */
 @RestController
 @RequestMapping("/api/platform/tenants")
-// @PreAuthorize("hasRole('SYSTEM_ADMIN')")
+@PreAuthorize("@access.isSystemAdmin()")
 public class PlatformTenantController {
 
     private final SpringDataTenantRepository tenantRepository;
     private final SpringDataUserCredentialRepository userRepository;
     private final SpringDataRoleRepository roleRepository;
-    private final SpringDataPermissionRepository permissionRepository;
     private final PasswordEncoder passwordEncoder;
+    private final PolicyVersionService policyVersions;
+    private final RoleAdministrationService administration;
 
     public PlatformTenantController(SpringDataTenantRepository tenantRepository,
                                     SpringDataUserCredentialRepository userRepository,
                                     SpringDataRoleRepository roleRepository,
-                                    SpringDataPermissionRepository permissionRepository,
-                                    PasswordEncoder passwordEncoder) {
+                                    PasswordEncoder passwordEncoder,
+                                    PolicyVersionService policyVersions,
+                                    RoleAdministrationService administration) {
+        this.administration = administration;
         this.tenantRepository = tenantRepository;
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
-        this.permissionRepository = permissionRepository;
         this.passwordEncoder = passwordEncoder;
+        this.policyVersions = policyVersions;
     }
 
     @GetMapping
@@ -91,9 +102,11 @@ public class PlatformTenantController {
         RoleEntity adminRole = new RoleEntity(roleId, tenantId, "ADMIN", "Tenant Administrator");
         adminRole.setDescription("Administrator role for tenant " + name);
         
-        List<PermissionEntity> allPermissions = permissionRepository.findByIsDeletedFalse();
-        adminRole.getPermissions().addAll(allPermissions);
+        // The tenant's ADMIN system role: it holds every tenant-scope permission by definition (Phase 3).
+        adminRole.setSystem(true);
         roleRepository.save(adminRole);
+        policyVersions.changed(tenantId);
+        administration.auditPlatformChange(tenantId, "TENANT_CREATE", "TENANT", tenantId, "slug=" + slug);
 
         Map<String, Object> result = new HashMap<>();
         result.put("tenant", tenant);
@@ -102,6 +115,7 @@ public class PlatformTenantController {
     }
 
     @PutMapping("/{id}/status")
+    @Transactional
     public ResponseEntity<ApiResponse<TenantEntity>> updateTenantStatus(
             @PathVariable String id,
             @RequestBody Map<String, String> request) {
@@ -116,6 +130,8 @@ public class PlatformTenantController {
 
         tenant.setStatus(status);
         tenantRepository.save(tenant);
+        policyVersions.changed(id);
+        administration.auditPlatformChange(id, "TENANT_STATUS", "TENANT", id, "status=" + status);
 
         return ResponseEntity.ok(ApiResponse.success("Tenant status updated successfully to " + status, tenant));
     }
@@ -171,7 +187,7 @@ public class PlatformTenantController {
             roleCode = "USER";
         }
 
-        if (userRepository.existsByUsername(username)) {
+        if (userRepository.existsByTenantIdAndUsername(tenantId, username)) {
             throw new IllegalArgumentException("Username '" + username + "' is already in use");
         }
 
@@ -188,17 +204,9 @@ public class PlatformTenantController {
         RoleEntity role = roleRepository.findByTenantIdAndCode(tenantId, roleCode)
                 .orElseGet(() -> {
                     String roleId = UUID.randomUUID().toString();
+                    // No implicit grants: a role created on the fly starts with no permissions.
                     RoleEntity newRole = new RoleEntity(roleId, tenantId, finalRoleCode, finalRoleCode.toLowerCase() + " Role");
-                    if (finalRoleCode.equalsIgnoreCase("ADMIN")) {
-                        newRole.getPermissions().addAll(permissionRepository.findByIsDeletedFalse());
-                    } else {
-                        List<PermissionEntity> all = permissionRepository.findByIsDeletedFalse();
-                        for (PermissionEntity p : all) {
-                            if (p.getCode().startsWith("timesheet:") || p.getCode().startsWith("student:") || p.getCode().startsWith("classroom:")) {
-                                newRole.getPermissions().add(p);
-                            }
-                        }
-                    }
+                    newRole.setSystem(finalRoleCode.equalsIgnoreCase(RoleAdministrationService.ADMIN));
                     return roleRepository.save(newRole);
                 });
 
@@ -214,6 +222,8 @@ public class PlatformTenantController {
         );
         user.getRoles().add(role);
         userRepository.save(user);
+        policyVersions.changed(tenantId);
+        administration.auditPlatformChange(tenantId, "USER_CREATE", "USER", user.getId(), "roles=[" + role.getCode() + "]");
 
         return ResponseEntity.ok(ApiResponse.success("Tenant user created successfully", user));
     }
@@ -240,5 +250,32 @@ public class PlatformTenantController {
         userRepository.save(user);
 
         return ResponseEntity.ok(ApiResponse.success("Password reset successfully"));
+    }
+
+    /** Enables or disables a user of the given tenant (replaces calling /api/admin with another tenant's header). */
+    @PutMapping("/{tenantId}/users/{userId}/status")
+    @Transactional
+    public ResponseEntity<ApiResponse<UserAccountEntity>> updateTenantUserStatus(
+            @PathVariable String tenantId,
+            @PathVariable String userId,
+            @RequestBody Map<String, Boolean> request) {
+        UserAccountEntity user = userRepository.findById(userId)
+                .filter(u -> !u.isDeleted())
+                .orElseThrow(() -> new NoSuchElementException("User not found with ID: " + userId));
+
+        if (!user.getTenantId().equals(tenantId)) {
+            throw new SecurityException("User does not belong to specified tenant");
+        }
+
+        Boolean enabled = request.get("enabled");
+        if (enabled == null) {
+            throw new IllegalArgumentException("enabled is required");
+        }
+        user.setEnabled(enabled);
+        userRepository.save(user);
+        policyVersions.changed(tenantId);
+        administration.auditPlatformChange(tenantId, "USER_STATUS", "USER", user.getId(), "enabled=" + enabled);
+
+        return ResponseEntity.ok(ApiResponse.success("User status updated successfully", user));
     }
 }
