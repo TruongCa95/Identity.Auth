@@ -69,6 +69,46 @@ public class AuthorizationContextService {
         return new AuthorizationContext(tenantId, userId, version, true, true, permissions, roles);
     }
 
+    /**
+     * The ids of the users of the tenant whose permissions, as {@link #contextFor} computes them, include
+     * {@code permission} <b>and</b> its module's access permission (an action counts only with its module access):
+     * the people the permission matrix lets do it. Same rules as {@code contextFor}: active user (enabled, not locked,
+     * not deleted) of an active tenant, grants only through non-deleted roles of that tenant and active tenant-scope
+     * codes. Holders of the ADMIN system role (who hold everything without explicit grants) count only with
+     * {@code includeAdministrators}; without it, an administrator is listed only through explicit grants.
+     * <p>
+     * Keep this query and {@code contextFor} in step: they are the one definition of "holds a permission".
+     */
+    @Transactional(readOnly = true)
+    public List<String> holdersOf(String tenantId, String permission, boolean includeAdministrators) {
+        int separator = permission.indexOf('.');
+        if (separator <= 0) {
+            return List.of();
+        }
+        String moduleAccess = permission.substring(0, separator) + ".ACCESS";
+        if (!exists("SELECT COUNT(*) FROM tenants WHERE Id = ? AND UPPER(Status) = 'ACTIVE' AND IsDeleted = FALSE", tenantId)) {
+            return List.of();
+        }
+
+        String grant = "EXISTS (SELECT 1 FROM UserRoles ur JOIN roles r ON r.Id = ur.RoleId "
+                + "JOIN RolePermissions rp ON rp.RoleId = r.Id JOIN Permissions p ON p.Id = rp.PermissionId "
+                + "WHERE ur.UserId = u.Id AND r.TenantId = u.TenantId AND r.IsDeleted = FALSE "
+                + "AND p.IsActive = TRUE AND p.IsDeleted = FALSE AND p.Scope = 'TENANT' AND p.Code = ?)";
+        String active = "EXISTS (SELECT 1 FROM Permissions p WHERE p.Code = ? AND p.IsActive = TRUE AND p.IsDeleted = FALSE "
+                + "AND p.Scope = 'TENANT')";
+        String systemAdmin = "EXISTS (SELECT 1 FROM UserRoles ur JOIN roles r ON r.Id = ur.RoleId JOIN tenants t ON t.Id = r.TenantId "
+                + "WHERE ur.UserId = u.Id AND r.TenantId = u.TenantId AND r.IsDeleted = FALSE AND r.IsSystem = TRUE "
+                + "AND r.Code = 'ADMIN' AND t.IsPlatform = FALSE)";
+
+        return jdbc.queryForList(
+                "SELECT u.Id FROM Users u "
+                        + "WHERE u.TenantId = ? AND u.IsDeleted = FALSE AND u.IsEnabled = TRUE AND u.IsLocked = FALSE "
+                        + "AND ((" + grant + " AND " + grant + ") "
+                        + "OR (? = TRUE AND " + systemAdmin + " AND " + active + " AND " + active + ")) "
+                        + "ORDER BY u.Username",
+                String.class, tenantId, permission, moduleAccess, includeAdministrators, permission, moduleAccess);
+    }
+
     /** Every active tenant-scope catalog code, in code order. */
     @Transactional(readOnly = true)
     public List<String> allTenantPermissions() {

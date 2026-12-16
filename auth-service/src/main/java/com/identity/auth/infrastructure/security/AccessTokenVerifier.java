@@ -87,7 +87,7 @@ public final class AccessTokenVerifier {
             throw new JwtException("User token has no tenant or session");
         }
         UUID.fromString(subject); // IllegalArgumentException: the subject must be a user id, never a username.
-        return new TokenPrincipal(subject, tenantId, claims.get("preferred_username", String.class));
+        return new TokenPrincipal(subject, tenantId, claims.get("preferred_username", String.class), sessionId);
     }
 
     private static ServicePrincipal servicePrincipal(Claims claims, String subject) {

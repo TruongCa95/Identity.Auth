@@ -1,5 +1,8 @@
 package com.identity.auth.interfaces.rest;
 
+import com.identity.auth.domain.model.PasswordPolicy;
+import com.identity.auth.domain.port.out.RefreshTokenRepository;
+
 import com.identity.auth.application.dto.ApiResponse;
 import com.identity.auth.infrastructure.persistence.entity.RoleEntity;
 import com.identity.auth.infrastructure.persistence.entity.TenantEntity;
@@ -39,14 +42,17 @@ public class PlatformTenantController {
     private final PasswordEncoder passwordEncoder;
     private final PolicyVersionService policyVersions;
     private final RoleAdministrationService administration;
+    private final RefreshTokenRepository refreshTokens;
 
     public PlatformTenantController(SpringDataTenantRepository tenantRepository,
                                     SpringDataUserCredentialRepository userRepository,
                                     SpringDataRoleRepository roleRepository,
                                     PasswordEncoder passwordEncoder,
                                     PolicyVersionService policyVersions,
-                                    RoleAdministrationService administration) {
+                                    RoleAdministrationService administration,
+                                    RefreshTokenRepository refreshTokens) {
         this.administration = administration;
+        this.refreshTokens = refreshTokens;
         this.tenantRepository = tenantRepository;
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
@@ -180,9 +186,7 @@ public class PlatformTenantController {
         if (username == null || username.isBlank()) {
             throw new IllegalArgumentException("Username is required");
         }
-        if (password == null || password.isBlank()) {
-            throw new IllegalArgumentException("Password is required");
-        }
+        PasswordPolicy.requireValid(password, username);
         if (roleCode == null || roleCode.isBlank()) {
             roleCode = "USER";
         }
@@ -242,12 +246,12 @@ public class PlatformTenantController {
         }
 
         String newPassword = request.get("newPassword");
-        if (newPassword == null || newPassword.isBlank()) {
-            throw new IllegalArgumentException("New password is required");
-        }
+        PasswordPolicy.requireValid(newPassword, user.getUsername());
 
         user.setPasswordHash(passwordEncoder.encode(newPassword));
         userRepository.save(user);
+        // Every session of the user ends: whoever knew or stole the old credentials is signed out.
+        refreshTokens.revokeAllForUser(user.getId());
 
         return ResponseEntity.ok(ApiResponse.success("Password reset successfully"));
     }

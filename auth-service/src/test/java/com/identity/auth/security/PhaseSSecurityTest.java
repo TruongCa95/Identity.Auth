@@ -121,14 +121,14 @@ class PhaseSSecurityTest {
         // Valid signature by the current key, but the header names a compromised key id.
         String token = tokenBuilder("admin-a", TENANT_A).header().keyId("test-compromised-kid").and()
                 .signWith(keys.getPrivateKey(), Jwts.SIG.RS256).compact();
-        assertStatus(get("/api/admin/users").header(HttpHeaders.AUTHORIZATION, "Bearer " + token), 401);
+        assertStatus(get("/api/admin/users/directory").header(HttpHeaders.AUTHORIZATION, "Bearer " + token), 401);
         assertStatus(get("/api/platform/tenants").header(HttpHeaders.AUTHORIZATION, "Bearer " + token), 401);
     }
 
     @Test
     void tokenSignedByAnotherKeyIsRejected_TSK1() throws Exception {
         String token = tokenBuilder("admin-a", TENANT_A).signWith(otherKey(), Jwts.SIG.RS256).compact();
-        assertStatus(get("/api/admin/users").header(HttpHeaders.AUTHORIZATION, "Bearer " + token), 401);
+        assertStatus(get("/api/admin/users/directory").header(HttpHeaders.AUTHORIZATION, "Bearer " + token), 401);
     }
 
     @Test
@@ -139,7 +139,7 @@ class PhaseSSecurityTest {
 
     @Test
     void currentKeyTokenIsAccepted_TSK7() throws Exception {
-        assertStatus(get("/api/admin/users").header(HttpHeaders.AUTHORIZATION, bearer("admin-a", TENANT_A)), 200);
+        assertStatus(get("/api/admin/users/directory").header(HttpHeaders.AUTHORIZATION, bearer("admin-a", TENANT_A)), 200);
     }
 
     // ------------------------------------------------------------------ token validation (T-S-V*)
@@ -162,7 +162,7 @@ class PhaseSSecurityTest {
     @ParameterizedTest(name = "T-S-V: {0} -> 401")
     @MethodSource("invalidTokens")
     void invalidTokensAreRejected_TSV1_TSV2(String description, String variant) throws Exception {
-        assertStatus(get("/api/admin/users").header(HttpHeaders.AUTHORIZATION, "Bearer " + invalidToken(variant)), 401);
+        assertStatus(get("/api/admin/users/directory").header(HttpHeaders.AUTHORIZATION, "Bearer " + invalidToken(variant)), 401);
     }
 
     // ------------------------------------------------------------------ platform endpoints (T-S-E1..E3)
@@ -262,7 +262,7 @@ class PhaseSSecurityTest {
 
     @Test
     void tenantMembersReadOnlyTheirOwnTenant_TSE6() throws Exception {
-        String body = body(get("/api/admin/users")
+        String body = body(get("/api/admin/users/directory")
                 .header(HttpHeaders.AUTHORIZATION, bearer("teacher-a", TENANT_A))
                 .header("X-Tenant-ID", TENANT_B)
                 .param("tenantId", TENANT_B), 200);
@@ -375,7 +375,7 @@ class PhaseSSecurityTest {
     @Test
     void rejectedTokensAreNotLogged_TSR2(CapturedOutput output) throws Exception {
         String forged = tokenBuilder("admin-a", TENANT_A).signWith(otherKey(), Jwts.SIG.RS256).compact();
-        assertStatus(get("/api/admin/users").header(HttpHeaders.AUTHORIZATION, "Bearer " + forged), 401);
+        assertStatus(get("/api/admin/users/directory").header(HttpHeaders.AUTHORIZATION, "Bearer " + forged), 401);
         assertThat(output.getAll()).doesNotContain(forged).doesNotContain(forged.substring(0, 40));
     }
 

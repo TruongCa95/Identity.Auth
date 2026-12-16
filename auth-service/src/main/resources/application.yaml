@@ -1,12 +1,19 @@
 spring:
   application:
     name: auth-service
+  # Settings of this machine, outside the repository (e.g. the DB password for local development). Read whatever
+  # starts the service (IDE button, terminal). Optional: where it does not exist, DB_PASSWORD etc. are used.
+  config:
+    import: optional:file:${user.home}/.identity-auth/application-local.yaml
   datasource:
     # --- Cấu hình kết nối MySQL thật (Bỏ comment để dùng MySQL DB thật) ---
-    url: jdbc:mysql://localhost:3306/timesheet?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+    # Connection settings come from the environment; the password is never written in this file (it is tracked).
+    # Local development: put the password in %USERPROFILE%/.identity-auth/application-local.yaml (see spring.config.import
+    # above), or set DB_PASSWORD. Elsewhere: DB_PASSWORD from the secret store.
+    url: ${DB_URL:jdbc:mysql://localhost:3306/timesheet?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC}
     driverClassName: com.mysql.cj.jdbc.Driver
-    username: root
-    password: Thiendia@95
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD}
 
     # --- Cấu hình H2 Database ---
     # url: jdbc:h2:mem:authdb;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE

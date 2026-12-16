@@ -58,4 +58,10 @@ public class JpaRefreshTokenRepositoryAdapter implements RefreshTokenRepository 
     public void revokeAllForUser(String userId) {
         repository.revokeByUserId(userId, Instant.now());
     }
+
+    @Override
+    @Transactional
+    public void revokeAllForUserExcept(String userId, String keepFamilyId) {
+        repository.revokeByUserIdExceptFamily(userId, keepFamilyId, Instant.now());
+    }
 }

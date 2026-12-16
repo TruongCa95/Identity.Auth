@@ -1,5 +1,10 @@
 package com.identity.auth.interfaces.rest;
 
+import com.identity.auth.domain.model.PasswordPolicy;
+import com.identity.auth.domain.port.out.RefreshTokenRepository;
+import com.identity.auth.interfaces.rest.dto.UserViews.DirectoryView;
+import com.identity.auth.interfaces.rest.dto.UserViews.MemberView;
+
 import com.identity.auth.application.dto.ApiResponse;
 import com.identity.auth.infrastructure.persistence.entity.PermissionEntity;
 import com.identity.auth.infrastructure.persistence.entity.RoleEntity;
@@ -23,7 +28,9 @@ import java.util.*;
  * Tenant-level user and role administration.
  * <p>
  * The tenant is always the authenticated caller's own (from the validated token), never a header or parameter.
- * Reads are open to any active member of that tenant (the schedule dashboard lists teachers from here).
+ * Every active member may read the colleague directory ({@code GET /users/directory}: names and roles, no contact
+ * details); the full member list with e-mail, phone, address and status needs USER_ADMIN.VIEW. Users are always
+ * returned as views ({@link MemberView}, {@link DirectoryView}), never as entities.
  * <p>
  * Phase 3: every change needs its USER_ADMIN / AUTHZ_ADMIN permission, read from the database on each call (the
  * tenant's ADMIN system role holds them all), and passes the escalation guard of {@link RoleAdministrationService}:
@@ -43,6 +50,7 @@ public class TenantAdminController {
     private final CurrentUserAccess access;
     private final PolicyVersionService policyVersions;
     private final RoleAdministrationService administration;
+    private final RefreshTokenRepository refreshTokens;
 
     public TenantAdminController(SpringDataUserCredentialRepository userRepository,
             SpringDataRoleRepository roleRepository,
@@ -50,7 +58,9 @@ public class TenantAdminController {
             PasswordEncoder passwordEncoder,
             CurrentUserAccess access,
             PolicyVersionService policyVersions,
-            RoleAdministrationService administration) {
+            RoleAdministrationService administration,
+            RefreshTokenRepository refreshTokens) {
+        this.refreshTokens = refreshTokens;
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
         this.permissionRepository = permissionRepository;
@@ -118,21 +128,30 @@ public class TenantAdminController {
         return user;
     }
 
+    /** The tenant's members with contact details and status, for user administration. */
     @GetMapping("/users")
+    @PreAuthorize("@access.can('USER_ADMIN.VIEW')")
+    public ResponseEntity<ApiResponse<List<MemberView>>> listUsers() {
+        List<MemberView> users = userRepository.findByTenantIdAndIsDeletedFalse(access.requireTenantId()).stream()
+                .map(MemberView::of)
+                .toList();
+        return ResponseEntity.ok(ApiResponse.success("Users retrieved successfully", users));
+    }
+
+    /** Every member's colleagues: names, roles and picture only (teacher pickers, names in lists and logs). */
+    @GetMapping("/users/directory")
     @PreAuthorize("@access.isTenantMember()")
-    public ResponseEntity<ApiResponse<List<UserAccountEntity>>> listUsers() {
-        String tenantId = access.requireTenantId();
-        if (tenantId == null || tenantId.isBlank()) {
-            throw new IllegalArgumentException("Tenant context is required");
-        }
-        List<UserAccountEntity> users = userRepository.findByTenantIdAndIsDeletedFalse(tenantId);
+    public ResponseEntity<ApiResponse<List<DirectoryView>>> directory() {
+        List<DirectoryView> users = userRepository.findByTenantIdAndIsDeletedFalse(access.requireTenantId()).stream()
+                .map(DirectoryView::of)
+                .toList();
         return ResponseEntity.ok(ApiResponse.success("Users retrieved successfully", users));
     }
 
     @PostMapping("/users")
     @PreAuthorize("@access.can('USER_ADMIN.CREATE')")
     @Transactional
-    public ResponseEntity<ApiResponse<UserAccountEntity>> createUser(@RequestBody Map<String, Object> request) {
+    public ResponseEntity<ApiResponse<MemberView>> createUser(@RequestBody Map<String, Object> request) {
         Actor actor = administration.actor();
         String tenantId = actor.tenantId();
         policyVersions.lockAndCheck(tenantId, expectedVersion(request));
@@ -149,9 +168,7 @@ public class TenantAdminController {
         if (username == null || username.isBlank()) {
             throw new IllegalArgumentException("Username is required");
         }
-        if (password == null || password.isBlank()) {
-            throw new IllegalArgumentException("Password is required");
-        }
+        PasswordPolicy.requireValid(password, username);
         if (roleCodes.isEmpty()) {
             throw new IllegalArgumentException("Ít nhất một Vai trò phải được chọn!");
         }
@@ -200,13 +217,13 @@ public class TenantAdminController {
 
         userRepository.save(user);
         administration.commit(actor, "USER_CREATE", "USER", user.getId(), "roles=" + codes(roles));
-        return ResponseEntity.ok(ApiResponse.success("User created successfully", user));
+        return ResponseEntity.ok(ApiResponse.success("User created successfully", MemberView.of(user)));
     }
 
     @PutMapping("/users/{id}/status")
     @PreAuthorize("@access.can('USER_ADMIN.STATUS')")
     @Transactional
-    public ResponseEntity<ApiResponse<UserAccountEntity>> toggleUserStatus(
+    public ResponseEntity<ApiResponse<MemberView>> toggleUserStatus(
             @PathVariable String id,
             @RequestBody Map<String, Object> request) {
         Actor actor = administration.actor();
@@ -222,7 +239,7 @@ public class TenantAdminController {
             administration.commit(actor, "USER_STATUS", "USER", user.getId(), "enabled=" + enabled);
         }
 
-        return ResponseEntity.ok(ApiResponse.success("User status updated successfully", user));
+        return ResponseEntity.ok(ApiResponse.success("User status updated successfully", MemberView.of(user)));
     }
 
     @PutMapping("/users/{id}/password")
@@ -237,12 +254,12 @@ public class TenantAdminController {
         administration.ensureCanManageUser(actor, user, "USER_PASSWORD_RESET");
 
         String newPassword = request.get("newPassword");
-        if (newPassword == null || newPassword.isBlank()) {
-            throw new IllegalArgumentException("New password is required");
-        }
+        PasswordPolicy.requireValid(newPassword, user.getUsername());
 
         user.setPasswordHash(passwordEncoder.encode(newPassword));
         userRepository.save(user);
+        // Every session of the user ends: whoever knew or stole the old credentials is signed out.
+        refreshTokens.revokeAllForUser(user.getId());
 
         return ResponseEntity.ok(ApiResponse.success("Password reset successfully"));
     }
@@ -250,7 +267,7 @@ public class TenantAdminController {
     @PutMapping("/users/{id}")
     @PreAuthorize("@access.can('USER_ADMIN.UPDATE')")
     @Transactional
-    public ResponseEntity<ApiResponse<UserAccountEntity>> updateUser(
+    public ResponseEntity<ApiResponse<MemberView>> updateUser(
             @PathVariable String id,
             @RequestBody Map<String, Object> request) {
         Actor actor = administration.actor();
@@ -302,7 +319,7 @@ public class TenantAdminController {
 
         userRepository.save(user);
         administration.commit(actor, change.startsWith("roles") ? "USER_ROLES_SET" : "USER_UPDATE", "USER", user.getId(), change);
-        return ResponseEntity.ok(ApiResponse.success("User updated successfully", user));
+        return ResponseEntity.ok(ApiResponse.success("User updated successfully", MemberView.of(user)));
     }
 
     @DeleteMapping("/users/{id}")

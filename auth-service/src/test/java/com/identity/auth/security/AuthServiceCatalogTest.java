@@ -35,7 +35,7 @@ class AuthServiceCatalogTest {
     private static final Set<String> MEMBER_HANDLERS = Set.of("AuthorizationAdminController#myPermissions");
 
     /** Service-to-service handlers: service tokens with a scope each (@serviceAccess), not user permissions. */
-    private static final Set<String> INTERNAL_CONTROLLERS = Set.of("InternalAuthorizationController");
+    private static final Set<String> INTERNAL_CONTROLLERS = Set.of("InternalAuthorizationController", "InternalDirectoryController");
 
     @Autowired
     @Qualifier("requestMappingHandlerMapping")
@@ -82,7 +82,7 @@ class AuthServiceCatalogTest {
         assertThat(controllers).containsExactlyInAnyOrder(
                 "AuthController", "JwksController", "TenantController", "OAuthTokenController",
                 "TenantAdminController", "PlatformTenantController", "InternalAuthorizationController",
-                "AuthorizationAdminController");
+                "AuthorizationAdminController", "ProfileController", "InternalDirectoryController");
     }
 
     @Test

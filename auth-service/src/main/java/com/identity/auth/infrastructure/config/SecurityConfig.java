@@ -275,8 +275,9 @@ public class SecurityConfig {
 
     @Bean
     public ChangePasswordUseCase changePasswordUseCase(UserCredentialRepository userCredentialRepository,
-                                                        PasswordEncoderPort passwordEncoderPort) {
-        return new ChangePasswordUseCaseImpl(userCredentialRepository, passwordEncoderPort);
+                                                        PasswordEncoderPort passwordEncoderPort,
+                                                        RefreshTokenRepository refreshTokenRepository) {
+        return new ChangePasswordUseCaseImpl(userCredentialRepository, passwordEncoderPort, refreshTokenRepository);
     }
 
     @Bean

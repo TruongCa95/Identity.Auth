@@ -116,12 +116,12 @@ public class AuthController {
 
     @PostMapping("/change-password")
     @PreAuthorize("@access.isTenantMember()")
-    @Operation(summary = "Change the signed-in user's password (needs an auth-api token)")
+    @Operation(summary = "Change the signed-in user's password (needs an auth-api token); every other session ends")
     public ResponseEntity<ApiResponse<Void>> changePassword(@RequestBody Map<String, String> request) {
-        String userId = access.principal().map(TokenPrincipal::userId)
+        TokenPrincipal principal = access.principal()
                 .orElseThrow(() -> new AccessDeniedException("Authentication required"));
         return ResponseEntity.ok(changePasswordUseCase.changePassword(
-                userId, request.get("currentPassword"), request.get("newPassword")));
+                principal.userId(), principal.sessionId(), request.get("currentPassword"), request.get("newPassword")));
     }
 
     @PostMapping("/reset-password/request")

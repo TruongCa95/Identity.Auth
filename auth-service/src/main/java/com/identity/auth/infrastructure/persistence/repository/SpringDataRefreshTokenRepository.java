@@ -31,4 +31,9 @@ public interface SpringDataRefreshTokenRepository extends JpaRepository<RefreshT
     @Query("UPDATE RefreshTokenEntity r SET r.isRevoked = true, r.revokedAt = :now "
             + "WHERE r.userId = :userId AND r.isRevoked = false")
     int revokeByUserId(@Param("userId") String userId, @Param("now") Instant now);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE RefreshTokenEntity r SET r.isRevoked = true, r.revokedAt = :now "
+            + "WHERE r.userId = :userId AND r.familyId <> :keepFamilyId AND r.isRevoked = false")
+    int revokeByUserIdExceptFamily(@Param("userId") String userId, @Param("keepFamilyId") String keepFamilyId, @Param("now") Instant now);
 }

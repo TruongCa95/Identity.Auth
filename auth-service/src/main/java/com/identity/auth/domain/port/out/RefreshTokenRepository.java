@@ -22,4 +22,7 @@ public interface RefreshTokenRepository {
 
     /** Revokes every session of the user. */
     void revokeAllForUser(String userId);
+
+    /** Revokes every session of the user except {@code keepFamilyId} (the session making the change). */
+    void revokeAllForUserExcept(String userId, String keepFamilyId);
 }

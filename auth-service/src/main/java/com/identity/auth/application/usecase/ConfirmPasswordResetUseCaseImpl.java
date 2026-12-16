@@ -3,6 +3,7 @@ package com.identity.auth.application.usecase;
 import com.identity.auth.application.dto.ApiResponse;
 import com.identity.auth.application.dto.ConfirmResetPasswordRequest;
 import com.identity.auth.domain.exception.InvalidOtpException;
+import com.identity.auth.domain.model.PasswordPolicy;
 import com.identity.auth.domain.model.PasswordResetToken;
 import com.identity.auth.domain.model.UserAccount;
 import com.identity.auth.domain.port.out.PasswordEncoderPort;
@@ -32,9 +33,7 @@ public class ConfirmPasswordResetUseCaseImpl implements ConfirmPasswordResetUseC
 
     @Override
     public ApiResponse<Void> confirmReset(ConfirmResetPasswordRequest request) {
-        if (request.getNewPassword() == null || request.getNewPassword().isBlank()) {
-            throw new IllegalArgumentException("New password is required");
-        }
+        PasswordPolicy.requireValid(request.getNewPassword(), request.getUsername());
         if (request.getOtp() == null || request.getOtp().isBlank()) {
             throw new InvalidOtpException(INVALID);
         }

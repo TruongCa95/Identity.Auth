@@ -9,7 +9,10 @@ import java.security.Principal;
  * It deliberately carries no roles or permissions. Claims such as {@code role} or {@code permissions} are not
  * trusted for authorization; {@link CurrentUserAccess} looks the user's roles up in the database instead.
  */
-public record TokenPrincipal(String userId, String tenantId, String username) implements Principal {
+/**
+ * @param sessionId the token's {@code sid}: the refresh-token family of the sign-in session the token belongs to
+ */
+public record TokenPrincipal(String userId, String tenantId, String username, String sessionId) implements Principal {
 
     /** {@code Authentication.getName()}: the subject, i.e. the user id. Never use the username as an identity. */
     @Override

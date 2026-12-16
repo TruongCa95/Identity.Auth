@@ -40,6 +40,7 @@ import com.identity.auth.infrastructure.persistence.entity.UserAccountEntity;
 import com.identity.auth.infrastructure.persistence.repository.SpringDataPasswordResetTokenRepository;
 import com.identity.auth.infrastructure.persistence.repository.SpringDataPermissionAuditLogRepository;
 import com.identity.auth.infrastructure.persistence.repository.SpringDataPermissionRepository;
+import com.identity.auth.infrastructure.persistence.entity.RefreshTokenEntity;
 import com.identity.auth.infrastructure.persistence.repository.SpringDataRefreshTokenRepository;
 import com.identity.auth.infrastructure.persistence.repository.SpringDataRoleRepository;
 import com.identity.auth.infrastructure.persistence.repository.SpringDataTenantRepository;
@@ -269,6 +270,32 @@ class PhaseThreeRoleAdministrationTest {
     }
 
     @Test
+    void anAdministratorsPasswordResetFollowsThePolicyAndEndsEverySession() throws Exception {
+        refreshTokens.save(new RefreshTokenEntity(UUID.randomUUID().toString(), teacher2, "hash-laptop", "family-laptop",
+                Instant.now().plusSeconds(3600)));
+        refreshTokens.save(new RefreshTokenEntity(UUID.randomUUID().toString(), teacher2, "hash-phone", "family-phone",
+                Instant.now().plusSeconds(3600)));
+
+        expect(putJson("/api/admin/users/" + teacher2 + "/password", "{\"newPassword\":\"12345678\"}", admin), 400);
+        expect(putJson("/api/admin/users/" + teacher2 + "/password", "{\"newPassword\":\"Kx-reset-77!\"}", admin), 200);
+
+        assertThat(refreshTokens.findAll()).filteredOn(t -> t.getUserId().equals(teacher2))
+                .hasSize(2).allMatch(RefreshTokenEntity::isRevoked);
+    }
+
+    @Test
+    void theColleagueDirectoryCarriesNoContactDetails() throws Exception {
+        String directory = body(expect(get("/api/admin/users/directory", teacher), 200));
+        assertThat(directory).contains("\"username\":\"teacher2\"")
+                .doesNotContain("\"email\"").doesNotContain("phoneNumber").doesNotContain("address")
+                .doesNotContain("\"permissions\"").doesNotContain("passwordHash");
+
+        // The full list (for administrators) carries contact details but never a role's permissions or a hash.
+        String full = body(expect(get("/api/admin/users", admin), 200));
+        assertThat(full).contains("\"email\"").doesNotContain("\"permissions\"").doesNotContain("passwordHash");
+    }
+
+    @Test
     void aMorePowerfulUserCannotBeManaged(CapturedOutput output) throws Exception {
         expect(putJson("/api/admin/users/" + admin + "/password", "{\"newPassword\":\"Takeover-Pass-123\"}", manager), 403);
         expect(putJson("/api/admin/users/" + admin + "/status", "{\"enabled\":false}", manager), 403);
@@ -366,8 +393,10 @@ class PhaseThreeRoleAdministrationTest {
         expect(putJson("/api/admin/users/" + teacher2 + "/status", "{\"enabled\":false}", manager), 403);
         // ...but has no USER_ADMIN.CREATE.
         expect(postJson("/api/admin/users", "{\"username\":\"new\",\"password\":\"New-pass-1!\",\"roleCodes\":[\"TEACHER\"]}", manager), 403);
-        // Reads stay open to every member (the schedule screen lists users).
-        expect(get("/api/admin/users", teacher), 200);
+        // Every member reads the colleague directory (teacher pickers); the full list with contact details needs
+        // USER_ADMIN.VIEW.
+        expect(get("/api/admin/users/directory", teacher), 200);
+        expect(get("/api/admin/users", teacher), 403);
     }
 
     @Test

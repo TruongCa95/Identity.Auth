@@ -328,7 +328,7 @@ class PhaseTwoAuthorizationTest {
     @Test
     void rolesCreatedOnTheFlyStartWithoutPermissions() throws Exception {
         String adminToken = "Bearer " + adminToken(admin, TENANT_A);
-        expect(post("/api/admin/users", "{\"username\":\"frank\",\"password\":\"Frank-1!pw\",\"roleCodes\":[\"MANAGER\"]}")
+        expect(post("/api/admin/users", "{\"username\":\"frank\",\"password\":\"Kx-manager-1!\",\"roleCodes\":[\"MANAGER\"]}")
                 .header(HttpHeaders.AUTHORIZATION, adminToken), 200);
         assertThat(roles.findByTenantIdAndCode(TENANT_A, "MANAGER").orElseThrow().getPermissions()).isEmpty();
 
@@ -340,7 +340,7 @@ class PhaseTwoAuthorizationTest {
         assertThat(currentVersion(newTenant)).isEqualTo(1);
 
         expect(post("/api/platform/tenants/" + newTenant + "/users",
-                "{\"username\":\"t1\",\"password\":\"T1-pass!x\",\"roleCode\":\"TEACHER\"}").header(HttpHeaders.AUTHORIZATION, root), 200);
+                "{\"username\":\"t1\",\"password\":\"Kx-teacher-9!\",\"roleCode\":\"TEACHER\"}").header(HttpHeaders.AUTHORIZATION, root), 200);
         assertThat(roles.findByTenantIdAndCode(newTenant, "TEACHER").orElseThrow().getPermissions()).isEmpty();
     }
 

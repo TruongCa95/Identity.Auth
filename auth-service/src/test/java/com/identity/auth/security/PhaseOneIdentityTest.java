@@ -246,14 +246,14 @@ class PhaseOneIdentityTest {
     @Test
     void adminEndpointsAcceptOnlyAuthApiTokens() throws Exception {
         MvcResult login = login(TENANT_A, "bob", PASSWORD_A, null, 200);
-        assertThat(status(get("/api/admin/users").header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken(login))))
+        assertThat(status(get("/api/admin/users/directory").header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken(login))))
                 .isEqualTo(401);
 
         MvcResult admin = refresh(refreshCookie(login), "auth-api", 200);
         Claims adminClaims = claims(accessToken(admin));
         assertThat(adminClaims.getAudience()).containsExactly("auth-api");
         assertThat(adminClaims.getExpiration().getTime() - adminClaims.getIssuedAt().getTime()).isEqualTo(300_000);
-        assertThat(status(get("/api/admin/users").header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken(admin))))
+        assertThat(status(get("/api/admin/users/directory").header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken(admin))))
                 .isEqualTo(200);
     }
 
@@ -270,12 +270,28 @@ class PhaseOneIdentityTest {
     @Test
     void changePasswordUsesTheUserIdAndNeedsAnAuthApiToken() throws Exception {
         MvcResult login = login(TENANT_A, "carol", PASSWORD_A, null, 200);
-        String json = "{\"currentPassword\":\"" + PASSWORD_A + "\",\"newPassword\":\"Carol-new-3!\"}";
+        String json = "{\"currentPassword\":\"" + PASSWORD_A + "\",\"newPassword\":\"Kx-new-pass-3!\"}";
         expect(post("/api/auth/change-password", json).header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken(login)), 401);
 
         String adminToken = accessToken(refresh(refreshCookie(login), "auth-api", 200));
         expect(post("/api/auth/change-password", json).header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken), 200);
-        login(TENANT_A, "carol", "Carol-new-3!", null, 200);
+        login(TENANT_A, "carol", "Kx-new-pass-3!", null, 200);
+    }
+
+    @Test
+    void changingThePasswordEndsEveryOtherSessionButKeepsThisOne() throws Exception {
+        Cookie otherDevice = refreshCookie(login(TENANT_A, "carol", PASSWORD_A, null, 200));
+        MvcResult thisDevice = refresh(refreshCookie(login(TENANT_A, "carol", PASSWORD_A, null, 200)), "auth-api", 200);
+        String bearer = "Bearer " + accessToken(thisDevice);
+
+        // The password policy applies to the user's own change too.
+        expect(post("/api/auth/change-password", "{\"currentPassword\":\"" + PASSWORD_A + "\",\"newPassword\":\"short1\"}")
+                .header(HttpHeaders.AUTHORIZATION, bearer), 400);
+        expect(post("/api/auth/change-password", "{\"currentPassword\":\"" + PASSWORD_A + "\",\"newPassword\":\"Kx-other-pass-5!\"}")
+                .header(HttpHeaders.AUTHORIZATION, bearer), 200);
+
+        refresh(refreshCookie(thisDevice), null, 200);   // the session that made the change goes on
+        refresh(otherDevice, null, 401);                  // a stolen or forgotten session is signed out
     }
 
     // ------------------------------------------------------------------ token checks on the user chain
@@ -294,15 +310,15 @@ class PhaseOneIdentityTest {
         tokens.put("two audiences", userToken(id, TENANT_A).audience().add("core-platform-api").and());
         for (Map.Entry<String, JwtBuilder> token : tokens.entrySet()) {
             String jwt = token.getValue().signWith(keys.getPrivateKey(), Jwts.SIG.RS256).compact();
-            assertThat(status(get("/api/admin/users").header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt)))
+            assertThat(status(get("/api/admin/users/directory").header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt)))
                     .as(token.getKey()).isEqualTo(401);
         }
-        assertThat(status(get("/api/admin/users").header(HttpHeaders.AUTHORIZATION, bearer(id, TENANT_A)))).isEqualTo(200);
+        assertThat(status(get("/api/admin/users/directory").header(HttpHeaders.AUTHORIZATION, bearer(id, TENANT_A)))).isEqualTo(200);
     }
 
     @Test
     void aTokenWhoseTenantIsNotTheUsersGrantsNothing() throws Exception {
-        assertThat(status(get("/api/admin/users").header(HttpHeaders.AUTHORIZATION, bearer(ids.get("alice@A"), TENANT_B))))
+        assertThat(status(get("/api/admin/users/directory").header(HttpHeaders.AUTHORIZATION, bearer(ids.get("alice@A"), TENANT_B))))
                 .isEqualTo(403);
     }
 
@@ -356,7 +372,7 @@ class PhaseOneIdentityTest {
                 "grant_type=client_credentials&scope=authz.context.read directory.read", 200)), "access_token");
         String userToken = accessToken(refresh(refreshCookie(login(TENANT_A, "bob", PASSWORD_A, null, 200)), "auth-api", 200));
 
-        expect(get("/api/admin/users").header(HttpHeaders.AUTHORIZATION, "Bearer " + serviceToken), 401);
+        expect(get("/api/admin/users/directory").header(HttpHeaders.AUTHORIZATION, "Bearer " + serviceToken), 401);
         expect(get("/internal/anything").header(HttpHeaders.AUTHORIZATION, "Bearer " + userToken), 401);
         expect(get("/internal/anything"), 401);
         // Authenticated on the internal chain; there are no internal endpoints yet (Phase 2).
@@ -428,7 +444,7 @@ class PhaseOneIdentityTest {
         body(post("/api/auth/reset-password/confirm", confirmJson(TENANT_A, "bob", "654321")), 400);
         body(post("/api/auth/reset-password/confirm", confirmJson(TENANT_A, "bob", "123456")), 200);
 
-        login(TENANT_A, "bob", "Bob-reset-4!", null, 200);
+        login(TENANT_A, "bob", "Kx-reset-pass-4!", null, 200);
         refresh(session, null, 401);
         // The code is single-use.
         body(post("/api/auth/reset-password/confirm", confirmJson(TENANT_A, "bob", "123456")), 400);
@@ -480,7 +496,7 @@ class PhaseOneIdentityTest {
 
     private static String confirmJson(String tenantId, String username, String otp) {
         return "{\"tenantId\":\"" + tenantId + "\",\"username\":\"" + username + "\",\"otp\":\"" + otp
-                + "\",\"newPassword\":\"Bob-reset-4!\"}";
+                + "\",\"newPassword\":\"Kx-reset-pass-4!\"}";
     }
 
     private MvcResult login(String tenantId, String username, String password, String audience, int expected) throws Exception {
