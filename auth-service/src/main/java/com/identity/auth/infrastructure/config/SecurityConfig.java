@@ -1,5 +1,9 @@
 package com.identity.auth.infrastructure.config;
 
+import com.identity.auth.infrastructure.mail.SmtpPasswordResetCodeSender;
+import com.identity.auth.domain.port.out.PasswordResetCodeSender;
+import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.beans.factory.ObjectProvider;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -285,9 +289,20 @@ public class SecurityConfig {
             UserCredentialRepository userCredentialRepository,
             PasswordResetTokenRepository passwordResetTokenRepository,
             PasswordEncoderPort passwordEncoderPort,
+            PasswordResetCodeSender passwordResetCodeSender,
             @Value("${auth.password-reset.expose-otp:false}") boolean exposeOtp) {
         return new RequestPasswordResetUseCaseImpl(userCredentialRepository, passwordResetTokenRepository,
-                passwordEncoderPort, exposeOtp);
+                passwordEncoderPort, passwordResetCodeSender, exposeOtp);
+    }
+
+    /** Emails reset codes through spring.mail.* (MAIL_HOST ...); without a mail server it only logs a warning. */
+    @Bean
+    public PasswordResetCodeSender passwordResetCodeSender(
+            ObjectProvider<JavaMailSender> mailSender,
+            @Value("${spring.mail.host:}") String mailHost,
+            @Value("${auth.mail.from:}") String from,
+            @Value("${auth.mail.app-name:Timesheet}") String appName) {
+        return new SmtpPasswordResetCodeSender(mailHost.isBlank() ? null : mailSender.getIfAvailable(), from, appName);
     }
 
     @Bean

@@ -25,6 +25,19 @@ spring:
       # Profile pictures: the controller and AvatarStorage enforce the same 2 MB; larger requests are refused early.
       max-file-size: 2MB
       max-request-size: 3MB
+  # Mail server for password-reset codes. Set MAIL_HOST etc. in the environment (or in application-local.yaml);
+  # the password is never written here. Without MAIL_HOST no mail is sent (a warning is logged).
+  mail:
+    host: ${MAIL_HOST:}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail.smtp.auth: ${MAIL_SMTP_AUTH:true}
+      mail.smtp.starttls.enable: ${MAIL_STARTTLS:true}
+      mail.smtp.connectiontimeout: 10000
+      mail.smtp.timeout: 10000
+      mail.smtp.writetimeout: 10000
   h2:
     console:
       enabled: false # Never expose the H2 console (also denied in SecurityConfig).
@@ -95,8 +108,12 @@ security:
 auth:
   password-reset:
     # Returns the one-time code in the HTTP response. Local development ONLY: anyone could reset any password.
-    # Until an email sender exists, a reset cannot be completed where this is off.
+    # The code is otherwise emailed (auth.mail / spring.mail).
     expose-otp: ${PASSWORD_RESET_EXPOSE_OTP:false}
+  mail:
+    # Sender address of the reset email, e.g. "Timesheet <no-reply@example.com>".
+    from: ${MAIL_FROM:}
+    app-name: ${MAIL_APP_NAME:Timesheet}
 
 cors:
   allowed-origin-patterns: ${CORS_ALLOWED_ORIGIN_PATTERNS:http://localhost:*,http://127.0.0.1:*}
