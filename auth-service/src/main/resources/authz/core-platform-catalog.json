@@ -114,6 +114,15 @@
       "description": "Open the Payroll module."
     },
     {
+      "code": "PAYROLL.KPI_APPROVE",
+      "module": "PAYROLL",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": true,
+      "description": "Approve or reject requested changes of a class's monthly KPI (not one's own)."
+    },
+    {
       "code": "PAYROLL.KPI_CONFIG_MANAGE",
       "module": "PAYROLL",
       "kind": "ACTION",
@@ -138,7 +147,7 @@
       "scope": "TENANT",
       "delegable": true,
       "highRisk": true,
-      "description": "Set or delete a teacher's monthly KPI."
+      "description": "Request a change of a class's monthly KPI, with a reason; it takes effect once approved."
     },
     {
       "code": "PAYROLL.KPI_VIEW",
