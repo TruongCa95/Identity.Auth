@@ -31,11 +31,13 @@ public final class AuthServiceCatalog {
 
     public static final String USER_ADMIN = "USER_ADMIN";
     public static final String AUTHZ_ADMIN = "AUTHZ_ADMIN";
+    public static final String ORG_ADMIN = "ORG_ADMIN";
     public static final String PLATFORM = "PLATFORM";
 
     public static final List<Module> MODULES = List.of(
             new Module(USER_ADMIN, "Tenant user administration"),
             new Module(AUTHZ_ADMIN, "Tenant roles and permissions"),
+            new Module(ORG_ADMIN, "Tenant organization units"),
             new Module(PLATFORM, "Platform administration (platform tenant only)"));
 
     public static final List<Permission> PERMISSIONS = List.of(
@@ -53,6 +55,9 @@ public final class AuthServiceCatalog {
             tenant("AUTHZ_ADMIN.PERMISSION_VIEW", AUTHZ_ADMIN, Kind.ACTION, "List the permission catalog."),
             tenant("AUTHZ_ADMIN.ROLE_DELETE", AUTHZ_ADMIN, Kind.ACTION, "Delete a role nobody holds."),
             tenant("AUTHZ_ADMIN.AUDIT_VIEW", AUTHZ_ADMIN, Kind.ACTION, "View the history of permission changes."),
+            tenant("ORG_ADMIN.ACCESS", ORG_ADMIN, Kind.ACCESS, "Open organization unit administration."),
+            tenant("ORG_ADMIN.UNIT_VIEW", ORG_ADMIN, Kind.ACTION, "List the tenant's organization units, including inactive ones."),
+            tenant("ORG_ADMIN.UNIT_MANAGE", ORG_ADMIN, Kind.ACTION, "Create, rename, move, activate or deactivate a unit, and manage the kinds of unit."),
             platform("PLATFORM.ACCESS", Kind.ACCESS, "Open platform administration."),
             platform("PLATFORM.TENANT_VIEW", Kind.ACTION, "List tenants and view one tenant."),
             platform("PLATFORM.TENANT_CREATE", Kind.ACTION, "Create a tenant."),

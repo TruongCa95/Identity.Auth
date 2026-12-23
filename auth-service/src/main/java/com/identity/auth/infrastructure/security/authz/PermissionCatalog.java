@@ -32,8 +32,9 @@ public final class PermissionCatalog {
     private static final Set<String> SCOPES = Set.of("TENANT", "PLATFORM");
 
     /** One catalog permission, as stored in the Permissions table. */
+    /** @param unitScopable counts when a role is held in one unit (HR extension); tenant-wide only otherwise */
     public record Entry(String code, String moduleCode, String kind, String scope, boolean delegable, boolean highRisk,
-                        String description) {
+                        String description, boolean unitScopable) {
     }
 
     /** The exported business catalog file. */
@@ -43,8 +44,12 @@ public final class PermissionCatalog {
     public record ModuleFile(String code, String name) {
     }
 
+    /** @param unitScopable absent in catalogs exported before the HR extension: then tenant-wide only */
     public record PermissionFile(String code, String module, String kind, String scope, boolean delegable,
-                                 boolean highRisk, String description) {
+                                 boolean highRisk, String description, Boolean unitScopable) {
+        public boolean isUnitScopable() {
+            return Boolean.TRUE.equals(unitScopable);
+        }
     }
 
     private final Map<String, Entry> entries;
@@ -79,7 +84,7 @@ public final class PermissionCatalog {
 
         for (AuthServiceCatalog.Permission p : AuthServiceCatalog.PERMISSIONS) {
             entries.put(p.code(), new Entry(p.code(), p.moduleCode(), p.kind().name(), p.scope().name(), p.delegable(),
-                    false, p.description()));
+                    false, p.description(), false));
         }
 
         Set<String> ownModules = new HashSet<>();
@@ -100,7 +105,7 @@ public final class PermissionCatalog {
             if (!SCOPES.contains(p.scope())) errors.add("Permission " + p.code() + " has unknown scope " + p.scope() + ".");
             if ("PLATFORM".equals(p.scope())) errors.add("Business permission " + p.code() + " cannot be a platform permission.");
             if (entries.put(p.code(), new Entry(p.code(), p.module(), p.kind(), p.scope(), p.delegable(), p.highRisk(),
-                    p.description())) != null) {
+                    p.description(), p.isUnitScopable())) != null) {
                 errors.add("Permission " + p.code() + " is defined more than once.");
             }
         }

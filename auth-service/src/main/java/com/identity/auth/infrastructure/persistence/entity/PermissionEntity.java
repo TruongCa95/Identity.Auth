@@ -51,6 +51,10 @@ public class PermissionEntity {
     @Column(name = "IsHighRisk", nullable = false)
     private boolean highRisk;
 
+    /** Synced from the catalog (HR extension): only these codes count when a role is held in one unit. */
+    @Column(name = "IsUnitScopable", nullable = false)
+    private boolean unitScopable;
+
     /** Only active codes are part of the catalog and count in the authorization context. */
     @Column(name = "IsActive", nullable = false)
     private boolean active;
@@ -147,6 +151,14 @@ public class PermissionEntity {
 
     public void setHighRisk(boolean highRisk) {
         this.highRisk = highRisk;
+    }
+
+    public boolean isUnitScopable() {
+        return unitScopable;
+    }
+
+    public void setUnitScopable(boolean unitScopable) {
+        this.unitScopable = unitScopable;
     }
 
     public boolean isActive() {

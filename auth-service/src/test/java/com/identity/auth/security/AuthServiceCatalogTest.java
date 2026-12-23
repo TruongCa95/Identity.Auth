@@ -82,7 +82,8 @@ class AuthServiceCatalogTest {
         assertThat(controllers).containsExactlyInAnyOrder(
                 "AuthController", "JwksController", "TenantController", "OAuthTokenController",
                 "TenantAdminController", "PlatformTenantController", "InternalAuthorizationController",
-                "AuthorizationAdminController", "ProfileController", "InternalDirectoryController");
+                "AuthorizationAdminController", "ProfileController", "InternalDirectoryController",
+                "OrgUnitAdminController");
     }
 
     @Test

@@ -1,20 +1,19 @@
 package com.identity.auth.infrastructure.security.authz;
 
-import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import jakarta.persistence.EntityManager;
+
 /**
  * The user directory the business API reads through the internal API (instead of the Auth tables): who a user is,
- * who belongs to a tenant, who holds a role or a permission. Everything is limited to one tenant. Only what the
- * business API needs to address people is returned (id, username, e-mail, names), never credentials or status flags.
+ * who belongs to a tenant, who holds a role or a permission, and the tenant's organization units. Everything is limited to one
+ * tenant. Only what the business API needs to address people is returned (id, username, e-mail, names), never
+ * credentials or status flags. The queries select columns only, so no user entity (and none of its roles) is loaded.
  */
 @Service
 public class DirectoryService {
@@ -27,31 +26,36 @@ public class DirectoryService {
     public record DirectoryRole(String code, String name) {
     }
 
-    private static final String COLUMNS = "u.Id, u.Username, u.Email, u.FirstName, u.LastName";
-    /** Enabled, not deleted users of the tenant: the people notifications and lists are about. */
-    private static final String ENABLED = "u.TenantId = ? AND u.IsDeleted = FALSE AND u.IsEnabled = TRUE";
-    private static final RowMapper<DirectoryEntry> ENTRY = (rs, i) -> new DirectoryEntry(
-            rs.getString("Id"), rs.getString("Username"), rs.getString("Email"), rs.getString("FirstName"), rs.getString("LastName"));
+    /** One unit of the tenant (HR extension): what the business API references and shows. */
+    public record DirectoryOrgUnit(String id, String code, String name, boolean active, String parentId, String typeName, boolean canOwnData) {
+    }
 
-    private final JdbcTemplate jdbc;
+    private static final String COLUMNS = "SELECT DISTINCT u.id, u.username, u.email, u.firstName, u.lastName FROM UserAccountEntity u ";
+    /** Enabled, not deleted users of the tenant: the people notifications and lists are about. */
+    private static final String ENABLED = "u.tenantId = :tenant AND u.isDeleted = false AND u.isEnabled = true";
+
+    private final EntityManager entityManager;
     private final AuthorizationContextService contexts;
 
-    public DirectoryService(JdbcTemplate jdbc, AuthorizationContextService contexts) {
-        this.jdbc = jdbc;
+    public DirectoryService(EntityManager entityManager, AuthorizationContextService contexts) {
+        this.entityManager = entityManager;
         this.contexts = contexts;
     }
 
     /** Every enabled user of the tenant, by username. */
     @Transactional(readOnly = true)
     public List<DirectoryEntry> users(String tenantId) {
-        return jdbc.query("SELECT " + COLUMNS + " FROM Users u WHERE " + ENABLED + " ORDER BY u.Username", ENTRY, tenantId);
+        return entries(entityManager.createQuery(COLUMNS + "WHERE " + ENABLED + " ORDER BY u.username", Object[].class)
+                .setParameter("tenant", tenantId).getResultList());
     }
 
     /** A user of the tenant, also when disabled (a notification about their own month still reaches them); not when deleted. */
     @Transactional(readOnly = true)
     public Optional<DirectoryEntry> user(String tenantId, String userId) {
-        return jdbc.query("SELECT " + COLUMNS + " FROM Users u WHERE u.TenantId = ? AND u.Id = ? AND u.IsDeleted = FALSE",
-                ENTRY, tenantId, userId).stream().findFirst();
+        return entries(entityManager.createQuery(COLUMNS + "WHERE u.tenantId = :tenant AND u.id = :id AND u.isDeleted = false",
+                        Object[].class)
+                .setParameter("tenant", tenantId).setParameter("id", userId).getResultList())
+                .stream().findFirst();
     }
 
     /** The enabled users among {@code ids} that belong to the tenant (ids of other tenants are ignored). */
@@ -60,11 +64,9 @@ public class DirectoryService {
         if (ids.isEmpty()) {
             return List.of();
         }
-        List<Object> args = new ArrayList<>();
-        args.add(tenantId);
-        args.addAll(ids);
-        return jdbc.query("SELECT " + COLUMNS + " FROM Users u WHERE " + ENABLED + " AND u.Id IN (" + placeholders(ids.size())
-                + ") ORDER BY u.Username", ENTRY, args.toArray());
+        return entries(entityManager.createQuery(COLUMNS + "WHERE " + ENABLED + " AND u.id IN :ids ORDER BY u.username",
+                        Object[].class)
+                .setParameter("tenant", tenantId).setParameter("ids", ids).getResultList());
     }
 
     /** Enabled users of the tenant holding at least one of the role codes (through a non-deleted role of the tenant). */
@@ -73,30 +75,45 @@ public class DirectoryService {
         if (roleCodes.isEmpty()) {
             return List.of();
         }
-        List<Object> args = new ArrayList<>();
-        args.add(tenantId);
-        args.addAll(roleCodes);
-        return jdbc.query("SELECT DISTINCT " + COLUMNS + " FROM Users u "
-                        + "JOIN UserRoles ur ON ur.UserId = u.Id JOIN roles r ON r.Id = ur.RoleId "
-                        + "WHERE " + ENABLED + " AND r.TenantId = u.TenantId AND r.IsDeleted = FALSE "
-                        + "AND r.Code IN (" + placeholders(roleCodes.size()) + ") ORDER BY u.Username",
-                ENTRY, args.toArray());
+        return entries(entityManager.createQuery(COLUMNS + "JOIN u.roles r WHERE " + ENABLED
+                        + " AND r.tenantId = u.tenantId AND r.isDeleted = false AND r.code IN :codes ORDER BY u.username",
+                        Object[].class)
+                .setParameter("tenant", tenantId).setParameter("codes", roleCodes).getResultList());
     }
 
-    /** Users the permission matrix lets do {@code permission}; the rule is {@link AuthorizationContextService#holdersOf}. */
+    /**
+     * Users the permission matrix lets do {@code permission}, tenant-wide or, with {@code orgUnitId}, in that unit;
+     * the rule is {@link AuthorizationContextService#holdersOf}.
+     */
     @Transactional(readOnly = true)
-    public List<DirectoryEntry> usersWithPermission(String tenantId, String permission, boolean includeAdministrators) {
-        return usersByIds(tenantId, contexts.holdersOf(tenantId, permission, includeAdministrators));
+    public List<DirectoryEntry> usersWithPermission(String tenantId, String permission, boolean includeAdministrators,
+                                                    String orgUnitId) {
+        return usersByIds(tenantId, contexts.holdersOf(tenantId, permission, includeAdministrators, orgUnitId));
     }
 
     /** The tenant's non-deleted roles, by name. */
     @Transactional(readOnly = true)
     public List<DirectoryRole> roles(String tenantId) {
-        return jdbc.query("SELECT Code, Name FROM roles WHERE TenantId = ? AND IsDeleted = FALSE ORDER BY Name",
-                (rs, i) -> new DirectoryRole(rs.getString("Code"), rs.getString("Name")), tenantId);
+        return entityManager.createQuery("SELECT r.code, r.name FROM RoleEntity r "
+                        + "WHERE r.tenantId = :tenant AND r.isDeleted = false ORDER BY r.name", Object[].class)
+                .setParameter("tenant", tenantId).getResultList().stream()
+                .map(row -> new DirectoryRole((String) row[0], (String) row[1]))
+                .toList();
     }
 
-    private static String placeholders(int count) {
-        return String.join(", ", Collections.nCopies(count, "?"));
+    /** The tenant's non-deleted organization units, active or not (a class may still reference an inactive one), by code. */
+    @Transactional(readOnly = true)
+    public List<DirectoryOrgUnit> orgUnits(String tenantId) {
+        return entityManager.createQuery("SELECT c.id, c.code, c.name, c.status, c.parentId, t.name, t.canOwnData FROM OrgUnitEntity c LEFT JOIN OrgUnitTypeEntity t ON t.id = c.typeId "
+                        + "WHERE c.tenantId = :tenant AND c.isDeleted = false ORDER BY c.code", Object[].class)
+                .setParameter("tenant", tenantId).getResultList().stream()
+                .map(row -> new DirectoryOrgUnit((String) row[0], (String) row[1], (String) row[2], "ACTIVE".equals(row[3]), (String) row[4], row[5] == null ? "" : (String) row[5], Boolean.TRUE.equals(row[6])))
+                .toList();
+    }
+
+    private static List<DirectoryEntry> entries(List<Object[]> rows) {
+        return rows.stream()
+                .map(row -> new DirectoryEntry((String) row[0], (String) row[1], (String) row[2], (String) row[3], (String) row[4]))
+                .toList();
     }
 }

@@ -2,12 +2,20 @@
   "source": "Core.Platform",
   "modules": [
     {
+      "code": "AUDIT",
+      "name": "Nhật ký thay đổi"
+    },
+    {
       "code": "CLASSROOM",
       "name": "Classrooms"
     },
     {
       "code": "NOTIFICATION",
       "name": "Notifications and announcements"
+    },
+    {
+      "code": "ORGANIZATION",
+      "name": "Nhân sự"
     },
     {
       "code": "PAYROLL",
@@ -20,9 +28,33 @@
     {
       "code": "TIMESHEET",
       "name": "Timesheets"
+    },
+    {
+      "code": "WORK_SCHEDULE",
+      "name": "Lịch làm việc"
     }
   ],
   "permissions": [
+    {
+      "code": "AUDIT.ACCESS",
+      "module": "AUDIT",
+      "kind": "ACCESS",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": false,
+      "description": "Open the audit module.",
+      "unitScopable": true
+    },
+    {
+      "code": "AUDIT.VIEW",
+      "module": "AUDIT",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": false,
+      "description": "Read the change log of the units in scope. A line of no unit is only for a tenant-wide holder.",
+      "unitScopable": true
+    },
     {
       "code": "CLASSROOM.ACCESS",
       "module": "CLASSROOM",
@@ -30,7 +62,8 @@
       "scope": "TENANT",
       "delegable": true,
       "highRisk": false,
-      "description": "Open the Classroom module."
+      "description": "Open the Classroom module.",
+      "unitScopable": true
     },
     {
       "code": "CLASSROOM.CREATE",
@@ -39,7 +72,8 @@
       "scope": "TENANT",
       "delegable": true,
       "highRisk": false,
-      "description": "Create a classroom."
+      "description": "Create a classroom.",
+      "unitScopable": true
     },
     {
       "code": "CLASSROOM.DELETE",
@@ -48,7 +82,8 @@
       "scope": "TENANT",
       "delegable": true,
       "highRisk": false,
-      "description": "Delete a classroom."
+      "description": "Delete a classroom.",
+      "unitScopable": true
     },
     {
       "code": "CLASSROOM.UPDATE",
@@ -57,7 +92,8 @@
       "scope": "TENANT",
       "delegable": true,
       "highRisk": false,
-      "description": "Edit a classroom."
+      "description": "Edit a classroom.",
+      "unitScopable": true
     },
     {
       "code": "CLASSROOM.VIEW",
@@ -66,7 +102,8 @@
       "scope": "TENANT",
       "delegable": true,
       "highRisk": false,
-      "description": "List classrooms and view one classroom."
+      "description": "List classrooms and view one classroom.",
+      "unitScopable": true
     },
     {
       "code": "NOTIFICATION.ACCESS",
@@ -75,7 +112,8 @@
       "scope": "TENANT",
       "delegable": true,
       "highRisk": false,
-      "description": "Open the Notification module."
+      "description": "Open the Notification module.",
+      "unitScopable": false
     },
     {
       "code": "NOTIFICATION.ANNOUNCEMENT_RECALL",
@@ -84,7 +122,8 @@
       "scope": "TENANT",
       "delegable": true,
       "highRisk": false,
-      "description": "Recall a sent announcement."
+      "description": "Recall a sent announcement.",
+      "unitScopable": false
     },
     {
       "code": "NOTIFICATION.ANNOUNCEMENT_SEND",
@@ -93,7 +132,8 @@
       "scope": "TENANT",
       "delegable": true,
       "highRisk": false,
-      "description": "Send an announcement."
+      "description": "Send an announcement.",
+      "unitScopable": false
     },
     {
       "code": "NOTIFICATION.ANNOUNCEMENT_VIEW",
@@ -102,7 +142,68 @@
       "scope": "TENANT",
       "delegable": true,
       "highRisk": false,
-      "description": "View the announcement history and audience options."
+      "description": "View the announcement history and audience options.",
+      "unitScopable": false
+    },
+    {
+      "code": "ORGANIZATION.ACCESS",
+      "module": "ORGANIZATION",
+      "kind": "ACCESS",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": false,
+      "description": "Open the Organization (HR) module.",
+      "unitScopable": true
+    },
+    {
+      "code": "ORGANIZATION.ASSIGNMENT_MANAGE",
+      "module": "ORGANIZATION",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": false,
+      "description": "Assign an employee to a position at a center, change or end the assignment.",
+      "unitScopable": true
+    },
+    {
+      "code": "ORGANIZATION.EMPLOYEE_MANAGE",
+      "module": "ORGANIZATION",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": false,
+      "description": "Create and edit employee records, link a login, import the existing teachers.",
+      "unitScopable": false
+    },
+    {
+      "code": "ORGANIZATION.EMPLOYEE_VIEW",
+      "module": "ORGANIZATION",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": false,
+      "description": "List employees and view one employee with their assignments (in a center: those assigned there).",
+      "unitScopable": true
+    },
+    {
+      "code": "ORGANIZATION.POSITION_MANAGE",
+      "module": "ORGANIZATION",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": false,
+      "description": "Create and edit the tenant's job positions.",
+      "unitScopable": false
+    },
+    {
+      "code": "ORGANIZATION.TEACHER_VIEW",
+      "module": "ORGANIZATION",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": false,
+      "description": "List the teachers who can be scheduled or given a class (names only).",
+      "unitScopable": true
     },
     {
       "code": "PAYROLL.ACCESS",
@@ -111,7 +212,8 @@
       "scope": "TENANT",
       "delegable": true,
       "highRisk": false,
-      "description": "Open the Payroll module."
+      "description": "Open the Payroll module.",
+      "unitScopable": true
     },
     {
       "code": "PAYROLL.KPI_APPROVE",
@@ -120,7 +222,8 @@
       "scope": "TENANT",
       "delegable": true,
       "highRisk": true,
-      "description": "Approve or reject requested changes of a class's monthly KPI (not one's own)."
+      "description": "Approve or reject requested changes of a class's monthly KPI (not one's own).",
+      "unitScopable": true
     },
     {
       "code": "PAYROLL.KPI_CONFIG_MANAGE",
@@ -129,7 +232,8 @@
       "scope": "TENANT",
       "delegable": true,
       "highRisk": true,
-      "description": "Edit or delete KPI criteria and scales."
+      "description": "Edit or delete KPI criteria and scales.",
+      "unitScopable": false
     },
     {
       "code": "PAYROLL.KPI_CONFIG_VIEW",
@@ -138,7 +242,8 @@
       "scope": "TENANT",
       "delegable": true,
       "highRisk": false,
-      "description": "View KPI criteria and scales."
+      "description": "View KPI criteria and scales.",
+      "unitScopable": false
     },
     {
       "code": "PAYROLL.KPI_MANAGE",
@@ -147,7 +252,8 @@
       "scope": "TENANT",
       "delegable": true,
       "highRisk": true,
-      "description": "Request a change of a class's monthly KPI, with a reason; it takes effect once approved."
+      "description": "Request a change of a class's monthly KPI, with a reason; it takes effect once approved.",
+      "unitScopable": true
     },
     {
       "code": "PAYROLL.KPI_VIEW",
@@ -156,7 +262,8 @@
       "scope": "TENANT",
       "delegable": true,
       "highRisk": false,
-      "description": "View teachers' monthly KPI."
+      "description": "View teachers' monthly KPI.",
+      "unitScopable": true
     },
     {
       "code": "PAYROLL.PAYMENT_APPROVE",
@@ -165,7 +272,8 @@
       "scope": "TENANT",
       "delegable": true,
       "highRisk": true,
-      "description": "Approve a finalized teacher month for payment (freezing its amounts), or withdraw an approval not yet paid."
+      "description": "Approve a finalized teacher month for payment (freezing its amounts), or withdraw an approval not yet paid.",
+      "unitScopable": false
     },
     {
       "code": "PAYROLL.PAYMENT_MARK_PAID",
@@ -174,7 +282,8 @@
       "scope": "TENANT",
       "delegable": true,
       "highRisk": true,
-      "description": "Mark approved pay as paid out, or undo that mark."
+      "description": "Mark approved pay as paid out, or undo that mark.",
+      "unitScopable": false
     },
     {
       "code": "PAYROLL.PAYMENT_VIEW",
@@ -183,7 +292,8 @@
       "scope": "TENANT",
       "delegable": true,
       "highRisk": false,
-      "description": "View the monthly payroll report of every teacher and its payment status."
+      "description": "View the monthly payroll report of every teacher and its payment status.",
+      "unitScopable": false
     },
     {
       "code": "PAYROLL.REVENUE_MANAGE",
@@ -192,7 +302,8 @@
       "scope": "TENANT",
       "delegable": true,
       "highRisk": true,
-      "description": "Enter, edit or delete revenue figures."
+      "description": "Enter, edit or delete revenue figures.",
+      "unitScopable": false
     },
     {
       "code": "PAYROLL.REVENUE_VIEW",
@@ -201,7 +312,8 @@
       "scope": "TENANT",
       "delegable": true,
       "highRisk": false,
-      "description": "View the revenue report: revenue entered by month and class against payroll cost."
+      "description": "View the revenue report: revenue entered by month and class against payroll cost.",
+      "unitScopable": false
     },
     {
       "code": "PAYROLL.SALARY_RATE_MANAGE",
@@ -210,7 +322,8 @@
       "scope": "TENANT",
       "delegable": true,
       "highRisk": true,
-      "description": "Create, edit or delete salary rates."
+      "description": "Create, edit or delete salary rates.",
+      "unitScopable": false
     },
     {
       "code": "PAYROLL.SALARY_RATE_VIEW",
@@ -219,7 +332,8 @@
       "scope": "TENANT",
       "delegable": true,
       "highRisk": false,
-      "description": "View salary rates."
+      "description": "View salary rates.",
+      "unitScopable": false
     },
     {
       "code": "PAYROLL.TAX_MANAGE",
@@ -228,7 +342,8 @@
       "scope": "TENANT",
       "delegable": true,
       "highRisk": true,
-      "description": "Create, edit or delete tax contract types and their rules."
+      "description": "Create, edit or delete tax contract types and their rules.",
+      "unitScopable": false
     },
     {
       "code": "PAYROLL.TAX_PROFILE_MANAGE",
@@ -237,7 +352,8 @@
       "scope": "TENANT",
       "delegable": true,
       "highRisk": true,
-      "description": "Assign a teacher's contract type and dependants."
+      "description": "Assign a teacher's contract type and dependants.",
+      "unitScopable": false
     },
     {
       "code": "PAYROLL.TAX_VIEW",
@@ -246,7 +362,8 @@
       "scope": "TENANT",
       "delegable": true,
       "highRisk": false,
-      "description": "View tax contract types, their rules and teachers' tax profiles."
+      "description": "View tax contract types, their rules and teachers' tax profiles.",
+      "unitScopable": false
     },
     {
       "code": "STUDENT.ACCESS",
@@ -255,7 +372,8 @@
       "scope": "TENANT",
       "delegable": true,
       "highRisk": false,
-      "description": "Open the Student module."
+      "description": "Open the Student module.",
+      "unitScopable": true
     },
     {
       "code": "STUDENT.CREATE",
@@ -264,7 +382,8 @@
       "scope": "TENANT",
       "delegable": true,
       "highRisk": false,
-      "description": "Create a student."
+      "description": "Create a student.",
+      "unitScopable": true
     },
     {
       "code": "STUDENT.DELETE",
@@ -273,7 +392,8 @@
       "scope": "TENANT",
       "delegable": true,
       "highRisk": false,
-      "description": "Delete a student."
+      "description": "Delete a student.",
+      "unitScopable": true
     },
     {
       "code": "STUDENT.UPDATE",
@@ -282,7 +402,8 @@
       "scope": "TENANT",
       "delegable": true,
       "highRisk": false,
-      "description": "Edit a student."
+      "description": "Edit a student.",
+      "unitScopable": true
     },
     {
       "code": "STUDENT.VIEW",
@@ -291,7 +412,8 @@
       "scope": "TENANT",
       "delegable": true,
       "highRisk": false,
-      "description": "List students."
+      "description": "List students.",
+      "unitScopable": true
     },
     {
       "code": "TIMESHEET.ACCESS",
@@ -300,7 +422,8 @@
       "scope": "TENANT",
       "delegable": true,
       "highRisk": false,
-      "description": "Open the Timesheet module."
+      "description": "Open the Timesheet module.",
+      "unitScopable": true
     },
     {
       "code": "TIMESHEET.CLOSING_VIEW",
@@ -309,7 +432,8 @@
       "scope": "TENANT",
       "delegable": true,
       "highRisk": false,
-      "description": "View a month's lock status and one's own submission state."
+      "description": "View a month's lock status and one's own submission state.",
+      "unitScopable": false
     },
     {
       "code": "TIMESHEET.CREATE",
@@ -318,7 +442,8 @@
       "scope": "TENANT",
       "delegable": true,
       "highRisk": false,
-      "description": "Record a timesheet."
+      "description": "Record a timesheet.",
+      "unitScopable": true
     },
     {
       "code": "TIMESHEET.DELETE",
@@ -327,7 +452,8 @@
       "scope": "TENANT",
       "delegable": true,
       "highRisk": false,
-      "description": "Delete a timesheet."
+      "description": "Delete a timesheet.",
+      "unitScopable": true
     },
     {
       "code": "TIMESHEET.FINALIZE",
@@ -336,7 +462,8 @@
       "scope": "TENANT",
       "delegable": true,
       "highRisk": true,
-      "description": "Finalize a teacher's month."
+      "description": "Finalize a teacher's month.",
+      "unitScopable": false
     },
     {
       "code": "TIMESHEET.LOCKED_EDIT",
@@ -345,7 +472,8 @@
       "scope": "TENANT",
       "delegable": true,
       "highRisk": false,
-      "description": "Edit timesheets of a locked or submitted month."
+      "description": "Edit timesheets of a locked or submitted month.",
+      "unitScopable": true
     },
     {
       "code": "TIMESHEET.PERIOD_LOCK",
@@ -354,7 +482,8 @@
       "scope": "TENANT",
       "delegable": true,
       "highRisk": true,
-      "description": "Lock or unlock a month for editing."
+      "description": "Lock or unlock a month for editing.",
+      "unitScopable": false
     },
     {
       "code": "TIMESHEET.REOPEN",
@@ -363,7 +492,8 @@
       "scope": "TENANT",
       "delegable": true,
       "highRisk": true,
-      "description": "Reopen a teacher's finalized month."
+      "description": "Reopen a teacher's finalized month.",
+      "unitScopable": false
     },
     {
       "code": "TIMESHEET.SCHEDULE_MANAGE",
@@ -372,7 +502,8 @@
       "scope": "TENANT",
       "delegable": true,
       "highRisk": false,
-      "description": "Create, clone, edit and delete teaching schedules."
+      "description": "Create, clone, edit and delete teaching schedules.",
+      "unitScopable": true
     },
     {
       "code": "TIMESHEET.SCHEDULE_VIEW",
@@ -381,7 +512,8 @@
       "scope": "TENANT",
       "delegable": true,
       "highRisk": false,
-      "description": "View teaching schedules."
+      "description": "View teaching schedules.",
+      "unitScopable": true
     },
     {
       "code": "TIMESHEET.SUBMISSION_VIEW",
@@ -390,7 +522,8 @@
       "scope": "TENANT",
       "delegable": true,
       "highRisk": false,
-      "description": "View every teacher's submission state for a month."
+      "description": "View every teacher's submission state for a month.",
+      "unitScopable": false
     },
     {
       "code": "TIMESHEET.SUBMIT",
@@ -399,7 +532,8 @@
       "scope": "TENANT",
       "delegable": true,
       "highRisk": false,
-      "description": "Submit one's own month for review."
+      "description": "Submit one's own month for review.",
+      "unitScopable": false
     },
     {
       "code": "TIMESHEET.UPDATE",
@@ -408,7 +542,8 @@
       "scope": "TENANT",
       "delegable": true,
       "highRisk": false,
-      "description": "Edit a timesheet."
+      "description": "Edit a timesheet.",
+      "unitScopable": true
     },
     {
       "code": "TIMESHEET.VIEW",
@@ -417,7 +552,8 @@
       "scope": "TENANT",
       "delegable": true,
       "highRisk": false,
-      "description": "List timesheets."
+      "description": "List timesheets.",
+      "unitScopable": true
     },
     {
       "code": "TIMESHEET.VIEW_ALL",
@@ -426,7 +562,88 @@
       "scope": "TENANT",
       "delegable": true,
       "highRisk": false,
-      "description": "View every teacher's timesheets and year report; without it only one's own."
+      "description": "View every teacher's timesheets and year report; without it only one's own.",
+      "unitScopable": true
+    },
+    {
+      "code": "WORK_SCHEDULE.ACCESS",
+      "module": "WORK_SCHEDULE",
+      "kind": "ACCESS",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": false,
+      "description": "Open the work schedule module.",
+      "unitScopable": true
+    },
+    {
+      "code": "WORK_SCHEDULE.CONFLICT_REVIEW",
+      "module": "WORK_SCHEDULE",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": false,
+      "description": "List work sessions that overlap teaching sessions and mark them as seen.",
+      "unitScopable": true
+    },
+    {
+      "code": "WORK_SCHEDULE.EDIT_PAST",
+      "module": "WORK_SCHEDULE",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": false,
+      "description": "Change sessions whose day has already passed (a reason is required).",
+      "unitScopable": true
+    },
+    {
+      "code": "WORK_SCHEDULE.MY_VIEW",
+      "module": "WORK_SCHEDULE",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": false,
+      "description": "See one's own work schedule (the employee record linked to the login).",
+      "unitScopable": false
+    },
+    {
+      "code": "WORK_SCHEDULE.SCHEDULE_MANAGE",
+      "module": "WORK_SCHEDULE",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": false,
+      "description": "Create and end weekly rules, add one-off shifts, cancel, change hours or replace the person of a session.",
+      "unitScopable": true
+    },
+    {
+      "code": "WORK_SCHEDULE.SCHEDULE_VIEW",
+      "module": "WORK_SCHEDULE",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": false,
+      "description": "See the work schedule, rules and change log of everyone working in the unit.",
+      "unitScopable": true
+    },
+    {
+      "code": "WORK_SCHEDULE.SHIFT_MANAGE",
+      "module": "WORK_SCHEDULE",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": false,
+      "description": "Create, edit and switch off shifts. A shift of no unit (usable everywhere) needs the permission tenant-wide.",
+      "unitScopable": true
+    },
+    {
+      "code": "WORK_SCHEDULE.SHIFT_VIEW",
+      "module": "WORK_SCHEDULE",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": false,
+      "description": "List the shifts (named working hours).",
+      "unitScopable": true
     }
   ]
 }

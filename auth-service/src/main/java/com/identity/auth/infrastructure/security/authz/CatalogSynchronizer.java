@@ -103,6 +103,7 @@ public class CatalogSynchronizer implements SmartInitializingSingleton {
                 && Objects.equals(row.getScope(), entry.scope())
                 && row.isDelegable() == entry.delegable()
                 && row.isHighRisk() == entry.highRisk()
+                && row.isUnitScopable() == entry.unitScopable()
                 && Objects.equals(row.getDescription(), entry.description());
         if (same) return false;
         row.setActive(true);
@@ -112,6 +113,7 @@ public class CatalogSynchronizer implements SmartInitializingSingleton {
         row.setScope(entry.scope());
         row.setDelegable(entry.delegable());
         row.setHighRisk(entry.highRisk());
+        row.setUnitScopable(entry.unitScopable());
         row.setDescription(entry.description());
         return true;
     }

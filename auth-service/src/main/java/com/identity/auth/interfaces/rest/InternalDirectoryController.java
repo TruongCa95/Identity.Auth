@@ -28,11 +28,12 @@ import com.identity.auth.infrastructure.security.authz.DirectoryService;
  * tenant; responses are never cached by intermediaries.
  * <ul>
  *   <li>{@code GET  /internal/directory/tenants/{tenantId}/users}: enabled users; or, with {@code permission} (and
- *       optionally {@code includeAdministrators=true}), those who hold it; or, with {@code roles=A,B}, those holding
- *       one of the roles.</li>
+ *       optionally {@code includeAdministrators=true}, and {@code orgUnitId} to count what is held in that unit),
+ *       those who hold it; or, with {@code roles=A,B}, those holding one of the roles.</li>
  *   <li>{@code POST /internal/directory/tenants/{tenantId}/users/lookup {ids}}: the enabled users among the ids.</li>
  *   <li>{@code GET  /internal/directory/tenants/{tenantId}/users/{userId}}: one user, also when disabled (404 if none).</li>
  *   <li>{@code GET  /internal/directory/tenants/{tenantId}/roles}: the tenant's roles.</li>
+ *   <li>{@code GET  /internal/directory/tenants/{tenantId}/org-units}: the tenant's organization units, with their status and place in the tree.</li>
  * </ul>
  */
 @RestController
@@ -59,16 +60,23 @@ public class InternalDirectoryController {
     public ResponseEntity<?> users(@PathVariable String tenantId,
                                    @RequestParam(required = false) String permission,
                                    @RequestParam(defaultValue = "false") boolean includeAdministrators,
-                                   @RequestParam(required = false) String roles) {
+                                   @RequestParam(required = false) String roles,
+                                   @RequestParam(required = false) String orgUnitId) {
         requireId(tenantId);
         if (permission != null && roles != null) {
             throw new IllegalArgumentException("Use either permission or roles, not both");
+        }
+        if (orgUnitId != null && permission == null) {
+            throw new IllegalArgumentException("orgUnitId is only used with permission");
         }
         if (permission != null) {
             if (!PERMISSION.matcher(permission).matches()) {
                 throw new IllegalArgumentException("Invalid permission code");
             }
-            return ok(directory.usersWithPermission(tenantId, permission, includeAdministrators));
+            if (orgUnitId != null) {
+                requireId(orgUnitId);
+            }
+            return ok(directory.usersWithPermission(tenantId, permission, includeAdministrators, orgUnitId));
         }
         if (roles != null) {
             Set<String> codes = Arrays.stream(roles.split(",")).map(String::trim).filter(s -> !s.isEmpty())
@@ -107,6 +115,13 @@ public class InternalDirectoryController {
     public ResponseEntity<?> roles(@PathVariable String tenantId) {
         requireId(tenantId);
         return ok(directory.roles(tenantId));
+    }
+
+    @GetMapping("/org-units")
+    @PreAuthorize("@serviceAccess.hasScope('directory.read')")
+    public ResponseEntity<?> orgUnits(@PathVariable String tenantId) {
+        requireId(tenantId);
+        return ok(directory.orgUnits(tenantId));
     }
 
     private static void requireId(String value) {

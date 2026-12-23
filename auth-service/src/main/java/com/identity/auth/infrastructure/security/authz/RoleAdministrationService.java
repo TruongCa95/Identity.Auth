@@ -17,7 +17,6 @@ import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -85,14 +84,12 @@ public class RoleAdministrationService {
     private final SpringDataRoleRepository roles;
     private final SpringDataPermissionRepository permissions;
     private final SpringDataPermissionAuditLogRepository audit;
-    private final JdbcTemplate jdbc;
     private final EntityManager entityManager;
 
     public RoleAdministrationService(CurrentUserAccess access, AuthorizationContextService contexts,
                                      PolicyVersionService versions, CatalogSynchronizer catalog,
                                      SpringDataRoleRepository roles, SpringDataPermissionRepository permissions,
-                                     SpringDataPermissionAuditLogRepository audit, JdbcTemplate jdbc,
-                                     EntityManager entityManager) {
+                                     SpringDataPermissionAuditLogRepository audit, EntityManager entityManager) {
         this.access = access;
         this.contexts = contexts;
         this.versions = versions;
@@ -100,7 +97,6 @@ public class RoleAdministrationService {
         this.roles = roles;
         this.permissions = permissions;
         this.audit = audit;
-        this.jdbc = jdbc;
         this.entityManager = entityManager;
     }
 
@@ -292,13 +288,32 @@ public class RoleAdministrationService {
             refuse(actor, action, "user of another tenant");
             throw new SecurityException("Unauthorized to modify user from another tenant");
         }
-        Set<String> theirs = new HashSet<>(contexts.contextFor(target.getId(), target.getTenantId()).permissions());
+        var targetContext = contexts.contextFor(target.getId(), target.getTenantId());
+        Set<String> theirs = new HashSet<>(targetContext.permissions());
         target.getRoles().stream().filter(r -> !r.isDeleted()).forEach(r -> theirs.addAll(effectiveCodesOf(r)));
         theirs.removeAll(actor.permissions());
         if (!theirs.isEmpty()) {
             refuse(actor, action, "target holds permissions the actor does not");
             throw new SecurityException("You cannot manage a user who holds permissions you do not have");
         }
+        // Held in a unit: the actor must hold it tenant-wide or in that same unit (HR extension).
+        if (!targetContext.unitPermissions().isEmpty()) {
+            var mine = contexts.contextFor(actor.userId(), actor.tenantId()).unitPermissions();
+            for (var unit : targetContext.unitPermissions().entrySet()) {
+                Set<String> missing = new HashSet<>(unit.getValue());
+                missing.removeAll(actor.permissions());
+                missing.removeAll(mine.getOrDefault(unit.getKey(), List.of()));
+                if (!missing.isEmpty()) {
+                    refuse(actor, action, "target holds unit permissions the actor does not");
+                    throw new SecurityException("You cannot manage a user who holds permissions you do not have");
+                }
+            }
+        }
+    }
+
+    /** The catalog codes a role grants (every tenant permission for the ADMIN system role). */
+    public Set<String> codesOf(RoleEntity role) {
+        return effectiveCodesOf(role);
     }
 
     /** Assigning or removing a role needs every permission of that role. */
@@ -327,12 +342,11 @@ public class RoleAdministrationService {
     /** Number of active users of the tenant holding the ADMIN system role (after pending changes are flushed). */
     public long activeAdministrators(String tenantId) {
         entityManager.flush();
-        Long count = jdbc.queryForObject(
-                "SELECT COUNT(DISTINCT u.Id) FROM Users u JOIN UserRoles ur ON ur.UserId = u.Id JOIN roles r ON r.Id = ur.RoleId "
-                        + "WHERE u.TenantId = ? AND u.IsDeleted = FALSE AND u.IsEnabled = TRUE AND u.IsLocked = FALSE "
-                        + "AND r.TenantId = u.TenantId AND r.IsSystem = TRUE AND r.Code = 'ADMIN' AND r.IsDeleted = FALSE",
-                Long.class, tenantId);
-        return count == null ? 0 : count;
+        return entityManager.createQuery("SELECT COUNT(DISTINCT u.id) FROM UserAccountEntity u JOIN u.roles r "
+                        + "WHERE u.tenantId = :tenant AND u.isDeleted = false AND u.isEnabled = true AND u.isLocked = false "
+                        + "AND r.tenantId = u.tenantId AND r.system = true AND r.code = 'ADMIN' AND r.isDeleted = false", Long.class)
+                .setParameter("tenant", tenantId)
+                .getSingleResult();
     }
 
     /** Refuses a change that would leave a tenant that had an administrator without one. */
@@ -440,10 +454,14 @@ public class RoleAdministrationService {
         return isAdministratorRole(role) ? grantableCodes() : catalogCodesOf(role);
     }
 
+    /** Users holding the role, tenant-wide or in any unit (a role held in a unit cannot be deleted either). */
     private long members(String roleId) {
-        Long count = jdbc.queryForObject("SELECT COUNT(*) FROM UserRoles ur JOIN Users u ON u.Id = ur.UserId "
-                + "WHERE ur.RoleId = ? AND u.IsDeleted = FALSE", Long.class, roleId);
-        return count == null ? 0 : count;
+        return entityManager.createQuery("SELECT COUNT(u) FROM UserAccountEntity u WHERE u.isDeleted = false AND ("
+                        + "EXISTS (SELECT 1 FROM UserAccountEntity m JOIN m.roles r WHERE m.id = u.id AND r.id = :role) "
+                        + "OR EXISTS (SELECT 1 FROM UserUnitRoleEntity ucr WHERE ucr.userId = u.id AND ucr.roleId = :role))",
+                        Long.class)
+                .setParameter("role", roleId)
+                .getSingleResult();
     }
 
     private RoleView view(RoleEntity role) {
