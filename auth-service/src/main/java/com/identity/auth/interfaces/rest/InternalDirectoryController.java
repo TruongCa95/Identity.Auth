@@ -4,6 +4,7 @@ import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -20,6 +21,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.identity.auth.infrastructure.security.authz.DirectoryService;
+import com.identity.auth.infrastructure.security.authz.OrgUnitMessages;
 
 /**
  * Internal user directory for the business API: service tokens only (the internal chain), scope {@code directory.read}.
@@ -29,7 +31,8 @@ import com.identity.auth.infrastructure.security.authz.DirectoryService;
  * <ul>
  *   <li>{@code GET  /internal/directory/tenants/{tenantId}/users}: enabled users; or, with {@code permission} (and
  *       optionally {@code includeAdministrators=true}, and {@code orgUnitId} to count what is held in that unit),
- *       those who hold it; or, with {@code roles=A,B}, those holding one of the roles.</li>
+ *       those who hold it; or, with {@code roles=A,B} (and optionally {@code orgUnitId}: roles held tenant-wide or in that unit or above it,
+ *       unlocked users only), those holding one of the roles.</li>
  *   <li>{@code POST /internal/directory/tenants/{tenantId}/users/lookup {ids}}: the enabled users among the ids.</li>
  *   <li>{@code GET  /internal/directory/tenants/{tenantId}/users/{userId}}: one user, also when disabled (404 if none).</li>
  *   <li>{@code GET  /internal/directory/tenants/{tenantId}/roles}: the tenant's roles.</li>
@@ -66,8 +69,8 @@ public class InternalDirectoryController {
         if (permission != null && roles != null) {
             throw new IllegalArgumentException("Use either permission or roles, not both");
         }
-        if (orgUnitId != null && permission == null) {
-            throw new IllegalArgumentException("orgUnitId is only used with permission");
+        if (orgUnitId != null && permission == null && roles == null) {
+            throw new IllegalArgumentException(OrgUnitMessages.DIRECTORY_UNIT_NEEDS_FILTER);
         }
         if (permission != null) {
             if (!PERMISSION.matcher(permission).matches()) {
@@ -84,7 +87,14 @@ public class InternalDirectoryController {
             if (codes.size() > MAX_ROLES || !codes.stream().allMatch(c -> ROLE.matcher(c).matches())) {
                 throw new IllegalArgumentException("Invalid role codes");
             }
-            return ok(directory.usersWithRoles(tenantId, codes));
+            if (orgUnitId == null) {
+                return ok(directory.usersWithRoles(tenantId, codes));
+            }
+            requireId(orgUnitId);
+            if (!directory.orgUnitExists(tenantId, orgUnitId)) {
+                throw new NoSuchElementException(OrgUnitMessages.UNIT_NOT_FOUND);
+            }
+            return ok(directory.usersWithRoles(tenantId, codes, orgUnitId));
         }
         return ok(directory.users(tenantId));
     }

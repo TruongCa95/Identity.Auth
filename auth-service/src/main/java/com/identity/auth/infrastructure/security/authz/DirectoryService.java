@@ -82,6 +82,43 @@ public class DirectoryService {
     }
 
     /**
+     * Enabled, unlocked users of the tenant holding at least one of the role codes tenant-wide, or in {@code orgUnitId} or any
+     * unit above it (a role held in an active unit; the ADMIN system role never counts in a unit). A unit that is not
+     * active has no holders but the tenant-wide ones. Callers check with {@link #orgUnitExists} that the unit is the tenant's.
+     */
+    @Transactional(readOnly = true)
+    public List<DirectoryEntry> usersWithRoles(String tenantId, Collection<String> roleCodes, String orgUnitId) {
+        if (roleCodes.isEmpty()) {
+            return List.of();
+        }
+        boolean active = !entityManager.createQuery("SELECT c.id FROM OrgUnitEntity c WHERE c.id = :unit AND c.tenantId = :tenant "
+                        + "AND c.isDeleted = false AND c.status = 'ACTIVE'", String.class)
+                .setParameter("unit", orgUnitId).setParameter("tenant", tenantId).getResultList().isEmpty();
+        String tenantWide = "EXISTS (SELECT 1 FROM UserAccountEntity g JOIN g.roles r WHERE g.id = u.id "
+                + "AND r.tenantId = u.tenantId AND r.isDeleted = false AND r.code IN :codes)";
+        String inUnit = active ? " OR EXISTS (SELECT 1 FROM UserUnitRoleEntity ucr, RoleEntity r, OrgUnitEntity c "
+                + "WHERE ucr.userId = u.id AND ucr.orgUnitId IN :reaching AND r.id = ucr.roleId AND c.id = ucr.orgUnitId "
+                + "AND r.tenantId = u.tenantId AND c.tenantId = u.tenantId AND r.isDeleted = false "
+                + "AND NOT (r.system = true AND r.code = 'ADMIN') AND c.isDeleted = false AND c.status = 'ACTIVE' "
+                + "AND r.code IN :codes)" : "";
+        var query = entityManager.createQuery(COLUMNS + "WHERE " + ENABLED + " AND u.isLocked = false AND (" + tenantWide + inUnit
+                        + ") ORDER BY u.username", Object[].class)
+                .setParameter("tenant", tenantId).setParameter("codes", roleCodes);
+        if (active) {
+            query.setParameter("reaching", contexts.treeOf(tenantId).selfAndAncestors(orgUnitId));
+        }
+        return entries(query.getResultList());
+    }
+
+    /** Whether the tenant has a non-deleted unit with this id (active or not). */
+    @Transactional(readOnly = true)
+    public boolean orgUnitExists(String tenantId, String orgUnitId) {
+        return !entityManager.createQuery("SELECT c.id FROM OrgUnitEntity c WHERE c.id = :unit AND c.tenantId = :tenant "
+                        + "AND c.isDeleted = false", String.class)
+                .setParameter("unit", orgUnitId).setParameter("tenant", tenantId).getResultList().isEmpty();
+    }
+
+    /**
      * Users the permission matrix lets do {@code permission}, tenant-wide or, with {@code orgUnitId}, in that unit;
      * the rule is {@link AuthorizationContextService#holdersOf}.
      */

@@ -310,6 +310,50 @@ class OrgUnitScopeTest {
     }
 
     @Test
+    void usersWithRolesInAUnitCountTenantWideUnitAndAncestorHoldersOnly() {
+        String child = unit(TENANT_A, "VLB-TEACH", true, vlb);
+        String grandChild = unit(TENANT_A, "VLB-TEACH-1", true, child);
+        String sibling = unit(TENANT_A, "VLB-OTHER", true, vlb);
+        hold(teacher, unitManagerRole, vlb);                       // held in an ancestor of the grandchild
+        hold(manager, unitManagerRole, sibling);                   // held in a sibling branch
+        hold(admin, adminRole, vlb);                               // ADMIN never counts in a unit
+        String tenantWide = user(TENANT_A, "wide", unitManagerRole);
+
+        List<String> codes = List.of("UNIT_MANAGER");
+        assertThat(ids(directory.usersWithRoles(TENANT_A, codes, grandChild))).containsExactlyInAnyOrder(teacher, tenantWide);
+        assertThat(ids(directory.usersWithRoles(TENANT_A, codes, vlb))).containsExactlyInAnyOrder(teacher, tenantWide);
+        assertThat(ids(directory.usersWithRoles(TENANT_A, codes, sibling))).containsExactlyInAnyOrder(teacher, manager, tenantWide);
+        assertThat(ids(directory.usersWithRoles(TENANT_A, codes, tc))).containsExactly(tenantWide);
+        assertThat(ids(directory.usersWithRoles(TENANT_A, List.of("ADMIN"), grandChild))).containsExactly(admin);
+        // Without a unit nothing held in a unit counts.
+        assertThat(ids(directory.usersWithRoles(TENANT_A, codes))).containsExactly(tenantWide);
+    }
+
+    @Test
+    void usersWithRolesInAUnitSkipDisabledLockedAndInactiveUnits() {
+        hold(teacher, unitManagerRole, vlb);
+        hold(manager, unitManagerRole, vlb);
+        hold(admin, unitManagerRole, off);
+        UserAccountEntity locked = users.findById(manager).orElseThrow();
+        locked.setLocked(true);
+        users.save(locked);
+
+        List<String> codes = List.of("UNIT_MANAGER");
+        assertThat(ids(directory.usersWithRoles(TENANT_A, codes, vlb))).containsExactly(teacher);
+        // An inactive unit reaches nobody (its own roles do not count); only tenant-wide holders remain.
+        assertThat(ids(directory.usersWithRoles(TENANT_A, codes, off))).isEmpty();
+        assertThat(directory.orgUnitExists(TENANT_A, off)).isTrue();
+        assertThat(directory.orgUnitExists(TENANT_A, foreignUnit)).isFalse();
+        // Same answer as holdersOf for a permission those roles carry in the unit.
+        assertThat(ids(directory.usersWithRoles(TENANT_A, codes, vlb)))
+                .isEqualTo(contexts.holdersOf(TENANT_A, "CLASSROOM.VIEW", false, vlb));
+    }
+
+    private static List<String> ids(List<DirectoryService.DirectoryEntry> entries) {
+        return entries.stream().map(DirectoryService.DirectoryEntry::id).toList();
+    }
+
+    @Test
     void movingAUnitUnderItsOwnDescendantIsRefused() throws Exception {
         String child = unit(TENANT_A, "VLB-TEACH", true, vlb);
 

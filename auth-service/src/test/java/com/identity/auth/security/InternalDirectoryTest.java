@@ -27,11 +27,14 @@ import org.springframework.web.context.WebApplicationContext;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.identity.auth.infrastructure.persistence.entity.OrgUnitEntity;
 import com.identity.auth.infrastructure.persistence.entity.RoleEntity;
 import com.identity.auth.infrastructure.persistence.entity.ServiceClientEntity;
 import com.identity.auth.infrastructure.persistence.entity.TenantEntity;
 import com.identity.auth.infrastructure.persistence.entity.UserAccountEntity;
+import com.identity.auth.infrastructure.persistence.repository.SpringDataOrgUnitRepository;
 import com.identity.auth.infrastructure.persistence.repository.SpringDataPasswordResetTokenRepository;
+import com.identity.auth.infrastructure.persistence.repository.SpringDataUserUnitRoleRepository;
 import com.identity.auth.infrastructure.persistence.repository.SpringDataPermissionRepository;
 import com.identity.auth.infrastructure.persistence.repository.SpringDataRefreshTokenRepository;
 import com.identity.auth.infrastructure.persistence.repository.SpringDataRoleRepository;
@@ -65,6 +68,8 @@ class InternalDirectoryTest {
     @Autowired SpringDataRefreshTokenRepository refreshTokens;
     @Autowired SpringDataPasswordResetTokenRepository resetTokens;
     @Autowired SpringDataServiceClientRepository serviceClients;
+    @Autowired SpringDataOrgUnitRepository orgUnits;
+    @Autowired SpringDataUserUnitRoleRepository unitRoles;
     @Autowired PasswordEncoder passwordEncoder;
     @Autowired CatalogSynchronizer synchronizer;
     @Autowired AuthorizationContextService contexts;
@@ -85,6 +90,8 @@ class InternalDirectoryTest {
         mvc = MockMvcBuilders.webAppContextSetup(context)
                 .addFilters(context.getBean("springSecurityFilterChain", Filter.class))
                 .build();
+        unitRoles.deleteAll();
+        orgUnits.deleteAll();
         resetTokens.deleteAll();
         refreshTokens.deleteAll();
         users.deleteAll();
@@ -165,6 +172,31 @@ class InternalDirectoryTest {
     void listsHoldersOfARole() throws Exception {
         assertThat(usernames(call(get("/internal/directory/tenants/" + TENANT_A + "/users?roles=TEACHER,ADMIN"))))
                 .containsExactly("an", "chi", "giang");
+    }
+
+    @Test
+    void rolesWithoutAUnitKeepTodaysResult() throws Exception {
+        // Regression pin (Approval Management V1): disabled users are out, locked ones are still listed, ordered by username.
+        assertThat(usernames(call(get("/internal/directory/tenants/" + TENANT_A + "/users?roles=TEACHER"))))
+                .containsExactly("an", "giang");
+        assertThat(usernames(call(get("/internal/directory/tenants/" + TENANT_A + "/users?roles=TEACHER,HALF,ADMIN"))))
+                .containsExactly("an", "binh", "chi", "giang");
+        assertThat(usernames(call(get("/internal/directory/tenants/" + TENANT_A + "/users?roles=NOPE")))).isEmpty();
+    }
+
+    @Test
+    void rolesWithAUnitNeedAUnitOfTheTenant() throws Exception {
+        String base = "/internal/directory/tenants/";
+        OrgUnitEntity own = orgUnits.save(new OrgUnitEntity(UUID.randomUUID().toString(), TENANT_A, "U1", "U1 unit"));
+        OrgUnitEntity other = orgUnits.save(new OrgUnitEntity(UUID.randomUUID().toString(), TENANT_B, "U2", "U2 unit"));
+
+        // A unit of the tenant: the tenant-wide holders, unlocked ones only.
+        assertThat(usernames(call(get(base + TENANT_A + "/users?roles=TEACHER&orgUnitId=" + own.getId())))).containsExactly("an");
+        expect(call(get(base + TENANT_A + "/users?roles=TEACHER&orgUnitId=" + other.getId())), 404);
+        expect(call(get(base + TENANT_A + "/users?roles=TEACHER&orgUnitId=" + UUID.randomUUID())), 404);
+        expect(call(get(base + TENANT_A + "/users?roles=TEACHER&orgUnitId=bad id")), 400);
+        // orgUnitId alone is still refused.
+        expect(call(get(base + TENANT_A + "/users?orgUnitId=" + own.getId())), 400);
     }
 
     // ------------------------------------------------------------------ permission holders

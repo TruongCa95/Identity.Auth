@@ -27,6 +27,8 @@ public final class OrgUnitMessages {
     public static final String ROLE_TENANT_WIDE_ONLY = "Role %s chỉ gán được cho toàn tenant";
     public static final String ROLE_BEYOND_ACTOR = "Bạn chỉ gán hoặc bỏ được role có các quyền mà bạn đang giữ ở đơn vị đó: %s";
 
+    public static final String DIRECTORY_UNIT_NEEDS_FILTER = "orgUnitId chỉ dùng cùng permission hoặc roles";
+
     private OrgUnitMessages() {
     }
 }

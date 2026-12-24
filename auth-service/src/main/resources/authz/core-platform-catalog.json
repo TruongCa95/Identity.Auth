@@ -2,6 +2,10 @@
   "source": "Core.Platform",
   "modules": [
     {
+      "code": "APPROVAL",
+      "name": "Phê duyệt"
+    },
+    {
       "code": "AUDIT",
       "name": "Nhật ký thay đổi"
     },
@@ -35,6 +39,86 @@
     }
   ],
   "permissions": [
+    {
+      "code": "APPROVAL.ACCESS",
+      "module": "APPROVAL",
+      "kind": "ACCESS",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": false,
+      "description": "Open the approval module.",
+      "unitScopable": true
+    },
+    {
+      "code": "APPROVAL.DEFINITION_MANAGE",
+      "module": "APPROVAL",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": false,
+      "description": "Create and edit draft approval definitions (levels, assignment, submission policy).",
+      "unitScopable": false
+    },
+    {
+      "code": "APPROVAL.DEFINITION_PUBLISH",
+      "module": "APPROVAL",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": true,
+      "description": "Publish or retire an approval definition version. Never changes the mode of a process.",
+      "unitScopable": false
+    },
+    {
+      "code": "APPROVAL.DEFINITION_VIEW",
+      "module": "APPROVAL",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": false,
+      "description": "View approval definitions, versions and the simulation of who would approve.",
+      "unitScopable": false
+    },
+    {
+      "code": "APPROVAL.MONITOR_VIEW",
+      "module": "APPROVAL",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": false,
+      "description": "Watch approval requests whose every involved unit is in scope (read only).",
+      "unitScopable": true
+    },
+    {
+      "code": "APPROVAL.PROCESS_ENABLE",
+      "module": "APPROVAL",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": true,
+      "description": "Switch a process Off, Shadow or Enforce for the tenant or a unit, and set the months it applies to.",
+      "unitScopable": false
+    },
+    {
+      "code": "APPROVAL.TASK_ACT",
+      "module": "APPROVAL",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": true,
+      "description": "See own approval tasks and approve or reject a task one is a current candidate of. Also the eligibility test of the resolver; never grants a business permission such as finalizing a month.",
+      "unitScopable": true
+    },
+    {
+      "code": "APPROVAL.TASK_MANAGE",
+      "module": "APPROVAL",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": true,
+      "description": "Assign or reassign a task, set the units of a request, retry a failed apply, reject back or cancel a request.",
+      "unitScopable": false
+    },
     {
       "code": "AUDIT.ACCESS",
       "module": "AUDIT",
@@ -534,6 +618,16 @@
       "highRisk": false,
       "description": "Submit one's own month for review.",
       "unitScopable": false
+    },
+    {
+      "code": "TIMESHEET.SUBMIT_ON_BEHALF",
+      "module": "TIMESHEET",
+      "kind": "ACTION",
+      "scope": "TENANT",
+      "delegable": true,
+      "highRisk": false,
+      "description": "Submit a teacher's month on their behalf, when the published approval flow allows it.",
+      "unitScopable": true
     },
     {
       "code": "TIMESHEET.UPDATE",
